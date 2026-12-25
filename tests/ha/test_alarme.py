@@ -131,3 +131,42 @@ async def test_shelly_eigenverbrauch(hass: HomeAssistant, hass_storage) -> None:
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=20))
     await hass.async_block_till_done()
     assert _rest(hass).attributes["eigenverbrauch"] == ["sensor.plug_neu_eigenverbrauch"]
+
+
+async def test_zaehlerpruefung(hass: HomeAssistant, hass_storage) -> None:
+    """Zähler offline oder 0 W bei messenden Kindern → Sensor Zählerprüfung, Ereignis, Benachrichtigung."""
+    import copy
+
+    global DATA
+    saved = DATA
+    DATA = copy.deepcopy(saved)
+    DATA["settings"]["alerts"]["health_delay"] = 0
+    try:
+        await _setup(hass, hass_storage)
+    finally:
+        DATA = saved
+    events = async_capture_events(hass, "stromnetz_alarm")
+    health = hass.states.get("sensor.stromnetz_zaehlerpruefung")
+    assert health.state == "0" and health.attributes["geprueft"] == 2
+
+    # Zähler der Sicherung zeigt 0 W, die Steckdose darunter 50 W
+    hass.states.async_set("sensor.f1", "0")
+    await hass.async_block_till_done()
+    health = hass.states.get("sensor.stromnetz_zaehlerpruefung")
+    assert health.state == "1"
+    assert health.attributes["probleme"][0] | {"seit": None} == {
+        "zaehler": "sensor.f1", "knoten": "f1", "name": "f1", "adresse": "HV-F1", "fehler": "null",
+        "text": "zeigt 0 W, darunter wird gemessen", "seit": None, "darunter": 50}
+    assert any(e.data["art"] == "zaehler" and e.data["fehler"] == "null" and e.data["aktiv"] for e in events)
+
+    # Steckdose offline, Sicherung misst wieder
+    hass.states.async_set("sensor.f1", "60")
+    hass.states.async_set("sensor.dose", "unavailable")
+    await hass.async_block_till_done()
+    probs = hass.states.get("sensor.stromnetz_zaehlerpruefung").attributes["probleme"]
+    assert [(p["zaehler"], p["fehler"]) for p in probs] == [("sensor.dose", "offline")]
+
+    hass.states.async_set("sensor.dose", "20")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.stromnetz_zaehlerpruefung").state == "0"
+    assert any(e.data["art"] == "zaehler" and e.data["zaehler"] == "sensor.dose" and not e.data["aktiv"] for e in events)

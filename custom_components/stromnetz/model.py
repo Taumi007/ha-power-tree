@@ -54,6 +54,8 @@ DEFAULT_ALERTS = {
     "notify": "",             # zusätzlich an notify.<dienst>, z. B. notify.mobile_app_iphone
     "negative": False,        # auch bei negativem Sonstiges benachrichtigen
     "tolerance": 10,          # W: kleinere Fehlbeträge gelten als Messungenauigkeit
+    "health": True,           # Zählerprüfung: offline oder 0 W, obwohl darunter gemessen wird
+    "health_delay": 15,       # Minuten, die der Fehler anstehen muss
 }
 
 

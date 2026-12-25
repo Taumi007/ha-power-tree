@@ -624,11 +624,18 @@ export class FlowView {
       },
         h("div", { class: "txt" }, h("div", { class: "title" }, title), sub),
         v, this.badge(it));
-      // Schalter: Zustand nur anzeigen (aus = abgeblendet), Schalten über das Kontextmenü
-      if (n.switch && !merged) this.live.push({ kind: "custom", update: () => {
-        const st = this.p.hass?.states[n.switch]?.state;
+      // Schalter: Zustand nur anzeigen (aus = abgeblendet), Schalten über das Kontextmenü.
+      // Zählerprüfung: auffälliger Zähler → Rahmen gelb, Fehler im Untertitel
+      const meters = new Set(it.ids.map((x) => net.meterOf(x)).filter(Boolean));
+      if ((n.switch && !merged) || meters.size) this.live.push({ kind: "custom", update: () => {
+        const st = n.switch && !merged ? this.p.hass?.states[n.switch]?.state : null;
         el.classList.toggle("switched-off", st === "off");
-        sub.textContent = [...subParts, st === "off" ? "ausgeschaltet" : null].filter(Boolean).join(" · ");
+        const fault = this.p.meterProblems().find((p) => meters.has(p.zaehler));
+        el.classList.toggle("faulty", !!fault);
+        el.title = fault ? `Zähler ${fault.zaehler} ${fault.text}` : el.title;
+        sub.textContent = fault ? [addr, fault.fehler === "null" ? "Zähler zeigt 0 W" : "Zähler offline"].filter(Boolean).join(" · ")
+          : [...subParts, st === "off" ? "ausgeschaltet" : null].filter(Boolean).join(" · ");
+        sub.classList.toggle("fault-text", !!fault);
       } });
       // Leistungsgrenze (Sicherung oder eigene): überschritten → rot
       const lims = it.ids.map((x) => [x, net.limit(x)]).filter(([, l]) => l);

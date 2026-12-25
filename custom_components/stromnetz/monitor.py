@@ -5,7 +5,11 @@ optional zusätzlich ein notify-Dienst, und immer ein Ereignis »stromnetz_alarm
 Automationen:
 
     event_type: stromnetz_alarm
-    data: {art: ueberlast|negativ, aktiv: true|false, knoten, name, adresse, wert, grenze}
+    data: {art: ueberlast|negativ|zaehler, aktiv: true|false, knoten, name, adresse, wert, grenze}
+
+Zählerprüfung (art »zaehler«, zusätzlich »fehler«: offline|null, »zaehler«: entity_id): ein Zähler ist
+länger als die Wartezeit nicht erreichbar, oder er zeigt 0 W, während die Zähler darunter messen.
+Alle offenen Fälle stehen in einer gemeinsamen Benachrichtigung und im Sensor »Zählerprüfung«.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ from dataclasses import dataclass, field
 from homeassistant.components import persistent_notification as pn
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .model import Netz
@@ -38,6 +43,24 @@ class Watch:
     active: bool = False
     value: float = 0.0
     timer: CALLBACK_TYPE | None = field(default=None, repr=False)
+
+
+@dataclass
+class Health:
+    meter: str
+    node: str | None              # None = Netzphase
+    name: str
+    address: str
+    kids: list[str]               # Zähler direkt darunter (ohne Einspeisung)
+    fault: str | None = None      # offline | null (bestätigt)
+    since: str | None = None
+    below: float = 0.0
+    pending: str | None = None
+    timer: CALLBACK_TYPE | None = field(default=None, repr=False)
+
+
+OFFLINE = ("unavailable", "unknown")
+FAULT_TEXT = {"offline": "nicht erreichbar", "null": "zeigt 0 W, darunter wird gemessen"}
 
 
 class Monitor:
@@ -64,19 +87,66 @@ class Monitor:
                 self.by_entity.setdefault(e, []).append(w)
         self._unsub: CALLBACK_TYPE | None = None
 
+        self.tolerance = float(cfg.get("tolerance") or 0)
+        try:
+            self.health_delay = max(0.0, float(cfg.get("health_delay", 15))) * 60
+        except (TypeError, ValueError):
+            self.health_delay = 900.0
+        self.health: list[Health] = []
+        if cfg.get("health", True):
+            self.health = self._health_watches(netz)
+        self.health_by_entity: dict[str, list[Health]] = {}
+        for hw in self.health:
+            for e in (hw.meter, *hw.kids):
+                self.health_by_entity.setdefault(e, []).append(hw)
+        self.health_listeners: list[CALLBACK_TYPE] = []
+        self._notified: set[str] = set()
+
+    @staticmethod
+    def _health_watches(netz: Netz) -> list[Health]:
+        out = []
+        meters = lambda ids: [netz.nodes[c]["meter"] for c in ids if not netz.nodes[c]["feed_in"]]
+        grid = netz.data["grid"]
+        for p, g in grid["phases"].items():
+            if g.get("meter"):
+                out.append(Health(g["meter"], None, g.get("name") or f"Phase {p}", f"Netzanschluss {p}",
+                                  meters(netz.grid_children(p))))
+        seen = {h.meter for h in out}
+        for nid, n in netz.nodes.items():
+            if n["meter"] and n["meter"] not in seen:
+                seen.add(n["meter"])
+                out.append(Health(n["meter"], nid, netz.display_name(nid), netz.addresses.get(nid, ""),
+                                  [] if n["feed_in"] else meters(netz.nearest_metered(netz.children.get(nid, [])))))
+        return out
+
+    def problems(self) -> list[dict]:
+        return [{"zaehler": h.meter, "knoten": h.node, "name": h.name, "adresse": h.address, "fehler": h.fault,
+                 "text": FAULT_TEXT[h.fault], "seit": h.since, **({"darunter": round(h.below)} if h.fault == "null" else {})}
+                for h in self.health if h.fault]
+
     @callback
     def start(self) -> None:
-        if not self.by_entity:
+        tracked = set(self.by_entity) | set(self.health_by_entity)
+        if not tracked:
             return
-        self._unsub = async_track_state_change_event(self.hass, list(self.by_entity), self._changed)
+        self._unsub = async_track_state_change_event(self.hass, list(tracked), self._changed)
         for w in self.watches:
             self._check(w)
+        for hw in self.health:
+            self._check_health(hw)
 
     @callback
     def stop(self) -> None:
         if self._unsub:
             self._unsub()
             self._unsub = None
+        for hw in self.health:
+            if hw.timer:
+                hw.timer()
+                hw.timer = None
+        if self._notified:
+            pn.async_dismiss(self.hass, f"{DOMAIN}_zaehler")
+            self._notified = set()
         for w in self.watches:
             if w.timer:
                 w.timer()
@@ -112,6 +182,93 @@ class Monitor:
     def _changed(self, event: Event[EventStateChangedData]) -> None:
         for w in self.by_entity.get(event.data["entity_id"], []):
             self._check(w)
+        for hw in self.health_by_entity.get(event.data["entity_id"], []):
+            self._check_health(hw)
+
+    # ── Zählerprüfung ──────────────────────────────────────────────────────
+    def _diagnose(self, hw: Health) -> str | None:
+        st = self.hass.states.get(hw.meter)
+        if st is None or st.state in OFFLINE:
+            return "offline"
+        v = self._num(hw.meter)
+        if v is None:
+            return "offline"
+        hw.below = sum(x for x in (self._num(k) for k in hw.kids) if x is not None)
+        if abs(v) < 1 and hw.below > max(self.tolerance, 5):
+            return "null"
+        return None
+
+    @callback
+    def _check_health(self, hw: Health) -> None:
+        fault = self._diagnose(hw)
+        if fault == hw.fault:
+            if hw.timer:
+                hw.timer()
+                hw.timer = None
+                hw.pending = None
+            return
+        if fault is None:
+            self._set_fault(hw, None)
+            return
+        if hw.pending == fault and hw.timer:
+            return
+        if hw.timer:
+            hw.timer()
+        hw.pending = fault
+        if self.health_delay:
+            hw.timer = async_call_later(self.hass, self.health_delay, lambda _now, hw=hw: self._confirm_health(hw))
+        else:
+            self._confirm_health(hw)
+
+    @callback
+    def _confirm_health(self, hw: Health) -> None:
+        hw.timer = None
+        fault, hw.pending = self._diagnose(hw), None
+        if fault and fault != hw.fault:
+            self._set_fault(hw, fault)
+
+    @callback
+    def _set_fault(self, hw: Health, fault: str | None) -> None:
+        was = hw.fault
+        hw.fault = fault
+        hw.since = dt_util.now().isoformat(timespec="minutes") if fault else None
+        if was and was != fault:
+            self._health_event(hw, was, False)
+        if fault:
+            self._health_event(hw, fault, True)
+        self._health_notification()
+        for cb in self.health_listeners:
+            cb()
+
+    @callback
+    def _health_event(self, hw: Health, fault: str, active: bool) -> None:
+        v = self._num(hw.meter)
+        self.hass.bus.async_fire(EVENT, {"art": "zaehler", "fehler": fault, "aktiv": active, "knoten": hw.node,
+                                         "zaehler": hw.meter, "name": hw.name, "adresse": hw.address,
+                                         "wert": round(v, 1) if v is not None else None,
+                                         "grenze": round(hw.below, 1) if fault == "null" else None})
+
+    @callback
+    def _health_notification(self) -> None:
+        bad = [h for h in self.health if h.fault]
+        nid = f"{DOMAIN}_zaehler"
+        if not bad:
+            if self._notified:
+                pn.async_dismiss(self.hass, nid)
+            self._notified = set()
+            return
+        lines = [f"- **{f'{h.address} {h.name}'.strip()}** ({h.meter}): {FAULT_TEXT[h.fault]}"
+                 + (f" ({h.below:.0f} W)" if h.fault == "null" else "") for h in bad]
+        title = f"Zählerprüfung: {len(bad)} Zähler auffällig"
+        pn.async_create(self.hass, "\n".join(lines), title=title, notification_id=nid)
+        keys = {f"{h.meter}:{h.fault}" for h in bad}
+        new = keys - self._notified
+        self._notified = keys
+        if new and self.notify and self.hass.services.has_service("notify", self.notify):
+            fresh = [h for h in bad if f"{h.meter}:{h.fault}" in new]
+            msg = "; ".join(f"{f'{h.address} {h.name}'.strip()}: {FAULT_TEXT[h.fault]}" for h in fresh)
+            self.hass.async_create_task(self.hass.services.async_call(
+                "notify", self.notify, {"title": "Stromnetz Zählerprüfung", "message": msg}))
 
     @callback
     def _check(self, w: Watch) -> None:

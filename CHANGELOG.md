@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0b5 – Zählerprüfung (Beta)
+- Jeder Zähler im Baum wird überwacht: **nicht erreichbar** (unavailable/unknown) oder **zeigt 0 W, obwohl die Zähler darunter messen** (z. B. ein ausgefallener Shelly vor einem Unterverteiler).
+- Der Fehler muss eine Wartezeit lang anstehen (Standard 15 min). Alle Fälle landen in einer gemeinsamen HA-Benachrichtigung, neue Fälle optional über den notify-Dienst.
+- Neuer Diagnose-Sensor »Stromnetz Zählerprüfung« (`sensor.stromnetz_zaehlerpruefung`): Anzahl auffälliger Zähler, Liste im Attribut `probleme`.
+- Ereignis `stromnetz_alarm` mit `art: zaehler`, `fehler: offline|null`, `zaehler: <entity_id>`.
+- Fluss: betroffene Knoten gelb umrandet; Bilanz → Prüfung listet sie auf. Einstellungen unter Daten → Benachrichtigungen.
+
 ## 0.3.0b4 (Beta)
 - Kanal-Geräte der Shellys werden über `parent_device_id` aufgelöst (neu seit HA 2026.8), `via_device_id` nur noch bei älteren Versionen. Behebt die Warnung im HA-Log.
 

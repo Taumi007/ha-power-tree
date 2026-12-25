@@ -7,7 +7,7 @@ import time
 import re
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import UnitOfPower
+from homeassistant.const import EntityCategory, UnitOfPower
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
 from . import StromnetzConfigEntry
-from .const import DOMAIN
+from .const import DOMAIN, HEALTH_KEY
 from .model import ModelError, SensorDef
 from .monitor import Monitor
 
@@ -90,8 +90,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry,
         else:
             entities.append(StromnetzSensor(d, prefix, main, interval, tolerance))
 
+    rest_keys = {d.key: d.node for d in defs if d.role == "rest" or d.attrs.get("gruppe") == "raum_sonstiges"}
+    monitor = Monitor(hass, netz, rest_keys)
+    health = HealthSensor(monitor, prefix, main) if monitor.health else None
+
     # Sensoren und Geräte, die es im Netz nicht mehr gibt, aus den Registries entfernen
-    wanted = {e.unique_id for e in entities}
+    wanted = {e.unique_id for e in entities} | ({health.unique_id} if health else set())
     for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
         if ent.unique_id not in wanted:
             ent_reg.async_remove(ent.entity_id)
@@ -100,12 +104,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry,
         if not any(i[0] == DOMAIN and i[1] in wanted_devs for i in dev.identifiers):
             dev_reg.async_remove_device(dev.id)
 
-    rest_keys = {d.key: d.node for d in defs if d.role == "rest" or d.attrs.get("gruppe") == "raum_sonstiges"}
-    monitor = Monitor(hass, netz, rest_keys)
     for ent in entities:
         ent.monitor = monitor
     entry.async_on_unload(monitor.stop)
-    async_add_entities(entities)
+    async_add_entities(entities + ([health] if health else []))
     monitor.start()
 
     by_source: dict[str, list[StromnetzSensor]] = {}
@@ -165,6 +167,36 @@ def _migrate_entity_id(hass: HomeAssistant, ent_reg: er.EntityRegistry, d: Senso
                                                 current_entity_id=old)
     ent_reg.async_update_entity(old, new_entity_id=new, device_id=dev.id)
     _LOGGER.info("Stromnetz: %s -> %s", old, new)
+
+
+class HealthSensor(SensorEntity):
+    """Zählerprüfung: Anzahl auffälliger Zähler, die Liste im Attribut »probleme«."""
+
+    _attr_has_entity_name = False
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:meter-electric-outline"
+    _attr_native_unit_of_measurement = "Zähler"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, monitor: Monitor, prefix: str, device: DeviceInfo) -> None:
+        self.monitor = monitor
+        self._attr_unique_id = HEALTH_KEY
+        self._attr_name = "Stromnetz Zählerprüfung"
+        self._attr_device_info = device
+        self.entity_id = f"sensor.{prefix}{HEALTH_KEY}"
+
+    async def async_added_to_hass(self) -> None:
+        self.monitor.health_listeners.append(self.async_write_ha_state)
+        self.async_on_remove(lambda: self.monitor.health_listeners.remove(self.async_write_ha_state))
+
+    @property
+    def native_value(self) -> int:
+        return sum(1 for h in self.monitor.health if h.fault)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"probleme": self.monitor.problems(), "geprueft": len(self.monitor.health)}
 
 
 class StromnetzSensor(SensorEntity):

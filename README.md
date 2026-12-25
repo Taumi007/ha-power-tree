@@ -22,7 +22,8 @@ Manche Geräte sind kein eigener Abzweig, die Leitung geht nur hindurch: FI-Schu
 ## Warnungen und Benachrichtigungen
 - **Sonstiges negativ:** Messen die Geräte unter einem Zähler zusammen mehr als der Zähler selbst, bleibt der Sonstiges-Sensor bei 0 W und bekommt das Attribut `fehlbetrag` (W). Fluss, Bilanz („Prüfung“) und Daten zeigen das rot an. Kleine Fehlbeträge unter der Toleranz (Standard 10 W) gelten als Messungenauigkeit.
 - **Überlast:** Jede Sicherung mit Nennstrom hat eine Grenze von Nennstrom × 230 V (Prozent einstellbar), jeder Knoten kann eine eigene Leistungsgrenze bekommen, z. B. eine Steckdose oder ein Gerät mit begrenzter Leistung. Bleibt die Leistung länger als die Mindestdauer darüber, erscheint eine HA-Benachrichtigung, optional zusätzlich über einen `notify`-Dienst. Sie verschwindet von selbst, wenn die Leistung wieder unter 90 % der Grenze fällt.
-- Jeder Fall löst das Ereignis `stromnetz_alarm` aus (`art`: `ueberlast` oder `negativ`, `aktiv`, `knoten`, `name`, `adresse`, `wert`, `grenze`) – für eigene Automationen.
+- **Zählerprüfung:** Ein Zähler, der länger als die Wartezeit (Standard 15 min) nicht erreichbar ist oder 0 W zeigt, während die Zähler darunter messen, erscheint in einer gemeinsamen Benachrichtigung, im Sensor `sensor.stromnetz_zaehlerpruefung` (Attribut `probleme`), gelb im Fluss und in der Bilanz unter „Prüfung“.
+- Jeder Fall löst das Ereignis `stromnetz_alarm` aus (`art`: `ueberlast`, `negativ` oder `zaehler`, `aktiv`, `knoten`, `name`, `adresse`, `wert`, `grenze`) – für eigene Automationen.
 - Einstellungen unter Daten → Einstellungen → Benachrichtigungen.
 
 ## WebSocket-API

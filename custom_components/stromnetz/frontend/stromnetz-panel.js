@@ -383,6 +383,12 @@ class StromnetzPanel extends HTMLElement {
     this.select(target);
   }
 
+  // Zählerprüfung (Sensor der Integration): [{zaehler, knoten, name, adresse, fehler, text, seit, darunter}]
+  meterProblems() {
+    const e = this.desc?.health;
+    return (e && this.hass?.states[e]?.attributes?.probleme) || [];
+  }
+
   moreInfo(entityId) {
     if (entityId) fireMoreInfo(this, entityId);
   }
@@ -1863,7 +1869,17 @@ class StromnetzPanel extends HTMLElement {
           ...groups.filter((g) => g.gruppe === "raum_sonstiges").map((g) => ({ node: null, entity: g.entity_id, label: strip(g.name) })),
         ];
         const negBox = h("div", { class: "neg-list" });
+        const healthBox = h("div", { class: "neg-list" });
         this.balanceLive.push(() => {
+          const probs = this.meterProblems();
+          healthBox.replaceChildren(...probs.map((p) => h("button", { class: "brow fault",
+            title: `${p.zaehler}${p.seit ? `\nseit ${new Date(p.seit).toLocaleString()}` : ""}\nKlick: ${p.knoten ? "im Fluss zeigen" : "Verlauf"}`,
+            onclick: () => {
+              if (!p.knoten) return this.moreInfo(p.zaehler);
+              this.tab = "flow"; this.selection = { type: "node", id: p.knoten }; this.render(); this.flow.focus(p.knoten);
+            } },
+          h("span", { class: "bname" }, `${p.adresse} ${p.name} – Zähler ${p.text}`.trim()),
+          h("span", { class: "bval" }, p.fehler === "null" ? `0 W / ${fmtW(p.darunter)}` : "offline"))));
           const neg = rests.map((r) => ({ ...r, d: parseFloat(this.hass?.states[r.entity]?.attributes?.fehlbetrag) || 0 })).filter((r) => r.d > 0)
             .sort((a, b) => b.d - a.d);
           negBox.replaceChildren(...neg.map((r) => h("button", { class: "brow neg", title: "Klick: im Fluss zeigen",
@@ -1873,9 +1889,9 @@ class StromnetzPanel extends HTMLElement {
             } },
           h("span", { class: "bname" }, r.node ? `${this.net.address(r.node)} ${this.net.name(r.node, this.hass)} – Sonstiges negativ` : `${r.label} – Sonstiges negativ`),
           h("span", { class: "bval" }, `−${fmtW(r.d)}`))));
-          box.hidden = !neg.length && !errs.length && !warns.length && !orphans.length;
+          box.hidden = !neg.length && !probs.length && !errs.length && !warns.length && !orphans.length;
         });
-        const box = h("section", { class: "card-box problems" }, h("h3", {}, "Prüfung"), negBox,
+        const box = h("section", { class: "card-box problems" }, h("h3", {}, "Prüfung"), healthBox, negBox,
           ...errs.map((e) => h("div", { class: "err-line" }, e)), ...warns.map((w) => h("div", { class: "warn-line" }, w)),
           orphans.length ? h("div", { class: "row wrap" },
             h("span", { class: "warn-line grow" }, `${orphans.length} Reste entfernter Geräte: ${orphans.map((n) => this.net.address(n.id) || n.id).join(", ")}`),
@@ -1915,6 +1931,8 @@ class StromnetzPanel extends HTMLElement {
       numField("delay", "Mindestdauer (Sekunden)", "So lange muss die Grenze überschritten sein, damit kurze Anlaufspitzen nicht melden.", 60),
       check("negative", "Negatives Sonstiges melden"),
       numField("tolerance", "Toleranz für negatives Sonstiges (W)", "Kleinere Fehlbeträge gelten als Messungenauigkeit und werden weder angezeigt noch gemeldet.", 10),
+      check("health", "Zählerprüfung: Zähler offline oder 0 W, obwohl darunter gemessen wird"),
+      numField("health_delay", "Wartezeit Zählerprüfung (Minuten)", "So lange muss der Fehler anstehen. Fasst alle Fälle in einer Benachrichtigung zusammen; Liste auch im Sensor »Zählerprüfung«.", 15),
       h("label", { class: "field" }, h("span", { class: "flabel" }, "Zusätzlich senden an"), notify,
         h("span", { class: "hint" }, "Optional, z. B. notify.mobile_app_iphone. Leer: nur HA-Benachrichtigung."),
         h("datalist", { id: "sn-notify" }, ...services.map((x) => h("option", { value: `notify.${x}` })))));

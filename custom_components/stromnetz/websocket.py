@@ -12,7 +12,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
-from .const import DOMAIN
+from .const import DOMAIN, HEALTH_KEY
 from .model import ModelError, normalize
 
 
@@ -53,8 +53,9 @@ def _describe(hass: HomeAssistant, entry, data: dict) -> dict[str, Any]:
                 sensors.setdefault(f"grid:{d.attrs.get('phase')}", {})[d.role] = eid
                 if d.role == "rest" and d.attrs.get("eigenverbrauch"):
                     sensors[f"grid:{d.attrs.get('phase')}"]["eigen"] = d.attrs["eigenverbrauch"]
+    health = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, HEALTH_KEY)
     return {"data": netz.data, "addresses": netz.addresses, "errors": netz.errors + ([error] if error else []),
-            "warnings": netz.warnings, "sensors": sensors, "groups": groups, "limits": limits,
+            "warnings": netz.warnings, "sensors": sensors, "groups": groups, "limits": limits, "health": health,
             "areas": areas, "floors": floors}
 
 
