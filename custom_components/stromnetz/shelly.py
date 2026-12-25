@@ -34,6 +34,11 @@ def _channel(unique_id: str) -> tuple[str, int, str] | None:
     return comp, idx, attr
 
 
+def _up(d) -> str | None:
+    """Übergeordnetes Gerät: ab HA 2026.8 haben Kanal-Geräte parent_device_id statt via_device_id."""
+    return getattr(d, "parent_device_id", None) or (None if hasattr(d, "parent_device_id") else d.via_device_id)
+
+
 def shelly_devices(hass: HomeAssistant) -> list[dict[str, Any]]:
     dev_reg, ent_reg = dr.async_get(hass), er.async_get(hass)
     entry_ids = {e.entry_id for e in hass.config_entries.async_entries(SHELLY)}
@@ -41,8 +46,8 @@ def shelly_devices(hass: HomeAssistant) -> list[dict[str, Any]]:
     by_id = {d.id: d for d in devices}
 
     def root(d):
-        while d.via_device_id and d.via_device_id in by_id:
-            d = by_id[d.via_device_id]
+        while _up(d) in by_id:
+            d = by_id[_up(d)]
         return d
 
     out: dict[str, dict] = {}
@@ -131,9 +136,9 @@ def self_use_map(hass: HomeAssistant, data: dict) -> dict[str, list[str]]:
             d = dev_reg.async_get(dev_id)
             if d is None:
                 return None
-            if d.id in self_use or not d.via_device_id:
+            if d.id in self_use or not _up(d):
                 return d.id
-            dev_id = d.via_device_id
+            dev_id = _up(d)
         return dev_id
 
     modules = {m["id"]: m for m in data.get("modules", [])}
