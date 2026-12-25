@@ -141,7 +141,10 @@ async def _register_panel(hass: HomeAssistant) -> None:
         flags["base"] = f"{STATIC_URL}/{flags['version']}"
         hass.http.register_view(FrontendView)
         # Lovelace-Karte »custom:stromnetz-card« auf allen Seiten laden (keine Ressource nötig)
-        frontend.add_extra_js_url(hass, f"{flags['base']}/card.js")
+        try:
+            frontend.add_extra_js_url(hass, f"{flags['base']}/card.js")
+        except KeyError:  # Frontend nicht geladen (z. B. in Tests): Karte fehlt, Panel geht trotzdem
+            _LOGGER.debug("Stromnetz-Karte nicht registriert: Frontend fehlt")
         flags["static"] = True
     if PANEL_URL in hass.data.get(frontend.DATA_PANELS, {}):
         return
