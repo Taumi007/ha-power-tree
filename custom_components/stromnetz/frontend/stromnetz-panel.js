@@ -317,7 +317,10 @@ class StromnetzPanel extends HTMLElement {
     if (this.tab === "flow") this.flow.updateValues();
     if (this.tab === "cabinet") this.cabinetView.updateValues();
     if (this.tab === "balance") this.balanceLive?.forEach((l) => l());
-    if (this.tab === "data") this.shellyLive?.forEach((l) => l());
+    if (this.tab === "data") {
+      this.shellyLive?.forEach((l) => l());
+      this.nodesLive?.forEach((l) => l());
+    }
     this.editor.updateValues();
   }
 
@@ -422,7 +425,14 @@ class StromnetzPanel extends HTMLElement {
     e.preventDefault();
     e.stopPropagation();
     const n = this.net.nodes.get(id);
+    const sw = n.switch ? this.hass?.states[n.switch] : null;
+    const swOk = sw && sw.state !== "unavailable" && sw.state !== "unknown";
+    const pass = this.net.isPassthrough(id);
     this.menu(e.clientX, e.clientY, [
+      ...(n.switch ? [
+        { label: !swOk ? "Schalter nicht erreichbar" : sw.state === "on" ? "Ausschalten …" : "Einschalten …", icon: MDI.toggle, disabled: !swOk, action: () => this.confirmToggle(n) },
+        "-",
+      ] : []),
       { label: "Eigenschaften …", icon: MDI.pencil, action: () => this.select({ type: "node", id }) },
       { label: "Steckdose dahinter", icon: MDI.outlet, action: () => this.addNode(id, "outlet") },
       { label: "Abzweig dahinter", icon: MDI.link, action: () => this.addNode(id, "junction") },
@@ -432,6 +442,14 @@ class StromnetzPanel extends HTMLElement {
       { label: this.flow.collapsed.has(id) ? "Ausklappen" : "Einklappen", icon: this.flow.collapsed.has(id) ? MDI.expand : MDI.collapse, disabled: !this.net.kids(id).length, action: () => this.flow.toggle(id) },
       { label: "Im Schaltschrank zeigen", icon: MDI.cabinet, disabled: !n.module, action: () => this.showModule(n.module) },
       { label: "Verlauf", icon: MDI.history, disabled: !n.meter, action: () => this.moreInfo(n.meter) },
+      { label: pass ? "Nicht mehr als Durchgang ausblenden" : "Als Durchgang ausblenden", icon: MDI.link, disabled: !this.net.kids(id).length,
+        action: () => {
+          // zurück auf »automatisch«, wenn das dem Gewünschten entspricht
+          const want = !pass;
+          n.passthrough = this.net.autoPassthrough(id) === want ? null : want;
+          this.changed({ layoutOnly: true });
+          if (want && this.flow.showPass) this.toast("Durchgänge werden gerade gezeigt – »Durchgänge: Aus« blendet ihn aus.");
+        } },
       "-",
       { label: "Entfernen", icon: MDI.del, danger: true, action: () => this.removeNode(id) },
     ], `${this.net.name(id, this.hass)} · ${this.net.address(id)}`);
@@ -1386,7 +1404,8 @@ class StromnetzPanel extends HTMLElement {
     const box = h("section", { class: "card-box nodes-box" });
     const load = (k, def) => { try { const v = localStorage.getItem(`stromnetz.nodes.${k}`); return v === null ? def : JSON.parse(v); } catch { return def; } };
     const store = (k, v) => { try { localStorage.setItem(`stromnetz.nodes.${k}`, JSON.stringify(v)); } catch { /* ohne Speicher */ } };
-    const st = this._nodesState ??= { kinds: new Set(load("kinds", [])), only: load("only", false), group: load("group", "area"), q: "" };
+    const st = this._nodesState ??= { kinds: new Set(load("kinds", [])), only: load("only", false), group: load("group", "area"), sort: load("sort", "addr"), q: "" };
+    this.nodesLive = [];
     const coll = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
     const areaOpts = (inh) => {
       const areas = Object.entries(this.desc.areas ?? {}).sort((a, b) => coll.compare(a[1].name, b[1].name));
@@ -1414,6 +1433,7 @@ class StromnetzPanel extends HTMLElement {
     const search = h("input", { type: "search", placeholder: "Name, Adresse, Zähler …", value: st.q });
     search.addEventListener("input", debounce(() => { st.q = search.value; draw(); }, 250));
     const draw = () => {
+      this.nodesLive = [];
       const all = this.data.nodes;
       const counts = new Map();
       for (const n of all) counts.set(n.kind, (counts.get(n.kind) ?? 0) + 1);
@@ -1425,8 +1445,40 @@ class StromnetzPanel extends HTMLElement {
       const keyOf = (n) => st.group === "area" ? (this.net.area(n.id) ? this.net.areaName(this.net.area(n.id)) : "Ohne Zuordnung")
         : st.group === "kind" ? KIND_LABEL[n.kind] : "";
       const groups = new Map();
-      for (const n of shown) { const k = keyOf(n); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(n); }
-      const keys = [...groups.keys()].sort((a, b) => (b === "Ohne Zuordnung") - (a === "Ohne Zuordnung") || coll.compare(a, b));
+      const areaOf = new Map();
+      for (const n of shown) {
+        const k = keyOf(n);
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(n);
+        if (st.group === "area") areaOf.set(k, this.net.area(n.id));
+      }
+      // Werte für die Sortierung: Leistung = Zähler (oder Summe darunter), Sonstiges = Rest am Knoten.
+      // Bei Gruppierung nach Zuordnung zählen für die Reihenfolge der Gruppen die Raum-/Topf-Sensoren.
+      const roomSensor = new Map((this.desc.groups ?? []).filter((g) => g.gruppe === "raum" || g.gruppe === "raum_sonstiges")
+        .map((g) => [`${g.gruppe}:${g.raum}`, g.entity_id]));
+      const power = (n) => this.net.value(n.id, this.hass);
+      const rest = (n) => this.net.rest(n.id, this.hass);
+      // negatives Sonstiges (Fehlbetrag) sortiert wie ein hoher Wert nach oben: beides will man ansehen
+      const restSort = (n) => {
+        const e = this.net.sensorsOf(n.id).rest;
+        const d = e ? parseFloat(this.hass?.states[e]?.attributes?.fehlbetrag) || 0 : 0;
+        const v = rest(n);
+        return d ? Math.max(d, v ?? 0) : v;
+      };
+      const nodeVal = st.sort === "power" ? power : st.sort === "rest" ? restSort : null;
+      const groupVal = (k) => {
+        const list = groups.get(k);
+        const area = areaOf.get(k);
+        if (area) {
+          const e = roomSensor.get(`${st.sort === "rest" ? "raum_sonstiges" : "raum"}:${area}`);
+          if (e) return num(this.hass, e);
+        }
+        // ohne Raum-Sensor: größter Einzelwert der Gruppe (Summen würden verschachtelte Knoten doppelt zählen)
+        return Math.max(-Infinity, ...list.map((n) => nodeVal(n) ?? -Infinity));
+      };
+      const byVal = (a, b) => (b ?? -Infinity) - (a ?? -Infinity);
+      const keys = [...groups.keys()].sort((a, b) => (b === "Ohne Zuordnung") - (a === "Ohne Zuordnung")
+        || (nodeVal ? byVal(groupVal(a), groupVal(b)) : 0) || coll.compare(a, b));
       const seg = h("div", { class: "segment wheel", role: "group", "aria-label": "Gruppieren" }, h("span", { class: "wl" }, "Gruppieren"),
         ...[["area", "Zuordnung"], ["kind", "Knotenart"], ["none", "keine"]].map(([k, l]) => h("button", {
           class: st.group === k ? "active" : "", onclick: () => { st.group = k; store("group", k); draw(); } }, l)));
@@ -1434,6 +1486,9 @@ class StromnetzPanel extends HTMLElement {
         h("button", { class: `chip${st.kinds.size ? "" : " active"}`, onclick: () => { st.kinds.clear(); store("kinds", []); draw(); } }, `Alle (${all.length})`),
         ...kinds.map((k) => h("button", { class: `chip${st.kinds.has(k) ? " active" : ""}`, "aria-pressed": st.kinds.has(k) ? "true" : "false",
           onclick: () => { st.kinds.has(k) ? st.kinds.delete(k) : st.kinds.add(k); store("kinds", [...st.kinds]); draw(); } }, `${KIND_LABEL[k]} (${counts.get(k)})`)));
+      const sortSeg = h("div", { class: "segment wheel", role: "group", "aria-label": "Sortieren" }, h("span", { class: "wl" }, "Sortieren"),
+        ...[["addr", "Adresse"], ["power", "Leistung"], ["rest", "Sonstiges"]].map(([k, l]) => h("button", {
+          class: st.sort === k ? "active" : "", onclick: () => { st.sort = k; store("sort", k); draw(); } }, l)));
       const onlyBtn = h("button", { class: `chip${st.only ? " active" : ""}`, onclick: () => { st.only = !st.only; store("only", st.only); draw(); } }, `Nur ohne Zuordnung (${unassigned})`);
       const row = (n) => {
         const parent = n.parent && n.parent !== GRID ? this.net.name(n.parent, this.hass) : n.parent === GRID ? "Hauszuleitung" : "nicht verbunden";
@@ -1442,19 +1497,40 @@ class StromnetzPanel extends HTMLElement {
             h("span", { class: "saddr" }, this.net.address(n.id) || "–"), h("span", { class: "sname" }, this.net.name(n.id, this.hass))),
           h("span", { class: "muted small ua-kind" }, KIND_LABEL[n.kind]),
           h("span", { class: "muted small ua-parent", title: "hängt an" }, parent),
-          areaCell(n));
+          h("span", { class: "ua-area" }, areaCell(n)),
+          valCell(n, power, "Leistung"), valCell(n, rest, "Sonstiges"));
+      };
+      const valCell = (n, get, label) => {
+        const el = h("span", { class: "ua-val small", title: label });
+        const restEntity = label === "Sonstiges" ? this.net.sensorsOf(n.id).rest : null;
+        const upd = () => {
+          const v = get(n);
+          const d = restEntity ? parseFloat(this.hass?.states[restEntity]?.attributes?.fehlbetrag) || 0 : 0;
+          el.textContent = d ? `−${fmtW(d)}` : v === null ? "" : fmtW(v);
+          el.classList.toggle("neg", !!d);
+          if (d) el.title = "Sonstiges negativ: darunter wird mehr gemessen als am Zähler";
+        };
+        upd();
+        this.nodesLive.push(upd);
+        return el;
       };
       const body = [];
       for (const k of keys) {
-        const list = groups.get(k).sort((a, b) => coll.compare(this.net.address(a.id) || "~", this.net.address(b.id) || "~"));
-        if (k) body.push(h("h4", {}, `${k} (${list.length})`));
+        const list = groups.get(k).sort((a, b) => (nodeVal ? byVal(nodeVal(a), nodeVal(b)) : 0)
+          || coll.compare(this.net.address(a.id) || "~", this.net.address(b.id) || "~"));
+        const area = areaOf.get(k);
+        const head = area ? ["raum", "raum_sonstiges"].map((g) => roomSensor.get(`${g}:${area}`)).map((e) => e ? num(this.hass, e) : null) : [null, null];
+        if (k) body.push(h("h4", {}, `${k} (${list.length})`,
+          head[0] !== null ? h("span", { class: "muted small h4val" }, ` · ${fmtW(head[0])}${head[1] !== null ? ` · Sonstiges ${fmtW(head[1])}` : ""}`) : null));
         body.push(...list.map(row));
       }
       box.replaceChildren(
         h("div", { class: "row wrap" }, h("h3", { class: "grow" }, "Knoten"),
           h("span", { class: "muted small" }, "Zuordnung = eigene Area/Topf oder vom Elternknoten geerbt. Klick auf die Zuordnung zum Ändern.")),
-        h("div", { class: "nodes-tools" }, search, seg, onlyBtn),
+        h("div", { class: "nodes-tools" }, search, seg, sortSeg, onlyBtn),
         chips,
+        h("div", { class: "ua-row ua-head muted small" }, h("span", {}, "Knoten"), h("span", { class: "ua-kind" }, "Art"), h("span", { class: "ua-parent" }, "hängt an"),
+          h("span", { class: "ua-area" }, "Zuordnung"), h("span", { class: "ua-val" }, "Leistung"), h("span", { class: "ua-val" }, "Sonstiges")),
         shown.length ? h("div", { class: "ua-list" }, ...body) : h("p", { class: "muted" }, "Keine passenden Knoten."));
     };
     draw();
@@ -1781,18 +1857,67 @@ class StromnetzPanel extends HTMLElement {
       sankeyBox,
       (() => {
         const orphans = this.orphanChannels();
-        if (!errs.length && !warns.length && !orphans.length) return null;
-        return h("section", { class: "card-box problems" }, h("h3", {}, "Prüfung"),
+        // Sonstiges < 0 (live): Kinder messen mehr als der Zähler darüber
+        const rests = [
+          ...Object.entries(this.desc.sensors ?? {}).filter(([k, v]) => v.rest && !k.startsWith("grid:")).map(([k, v]) => ({ node: k, entity: v.rest })),
+          ...groups.filter((g) => g.gruppe === "raum_sonstiges").map((g) => ({ node: null, entity: g.entity_id, label: strip(g.name) })),
+        ];
+        const negBox = h("div", { class: "neg-list" });
+        this.balanceLive.push(() => {
+          const neg = rests.map((r) => ({ ...r, d: parseFloat(this.hass?.states[r.entity]?.attributes?.fehlbetrag) || 0 })).filter((r) => r.d > 0)
+            .sort((a, b) => b.d - a.d);
+          negBox.replaceChildren(...neg.map((r) => h("button", { class: "brow neg", title: "Klick: im Fluss zeigen",
+            onclick: () => {
+              if (!r.node) return this.moreInfo(r.entity);
+              this.tab = "flow"; this.selection = { type: "node", id: r.node }; this.render(); this.flow.focus(r.node);
+            } },
+          h("span", { class: "bname" }, r.node ? `${this.net.address(r.node)} ${this.net.name(r.node, this.hass)} – Sonstiges negativ` : `${r.label} – Sonstiges negativ`),
+          h("span", { class: "bval" }, `−${fmtW(r.d)}`))));
+          box.hidden = !neg.length && !errs.length && !warns.length && !orphans.length;
+        });
+        const box = h("section", { class: "card-box problems" }, h("h3", {}, "Prüfung"), negBox,
           ...errs.map((e) => h("div", { class: "err-line" }, e)), ...warns.map((w) => h("div", { class: "warn-line" }, w)),
           orphans.length ? h("div", { class: "row wrap" },
             h("span", { class: "warn-line grow" }, `${orphans.length} Reste entfernter Geräte: ${orphans.map((n) => this.net.address(n.id) || n.id).join(", ")}`),
             h("button", { class: "chip", onclick: () => this.cleanupOrphans() }, icon(MDI.del, 16), " Aufräumen")) : null);
+        return box;
       })(),
       table("Zuleitung", grid), table("Phasen", phases), table("Nicht erfasst", rest),
       table("Kästen je Phase", by("kasten").map((x) => ({ ...x, color: colors[x.phase] }))),
       table("Stockwerke", by("stockwerk")), roomTable());
     queueMicrotask(() => this.balanceLive.forEach((l) => l()));
     return el;
+  }
+
+  // Benachrichtigungen bei Überlast und negativem Sonstiges (Auswertung im Backend)
+  alertSettings() {
+    const a = this.data.settings.alerts ??= {};
+    const set = (k, v) => { a[k] = v; this.changed(); };
+    const check = (k, label) => {
+      const inp = h("input", { type: "checkbox", checked: !!a[k] });
+      inp.addEventListener("change", () => set(k, inp.checked));
+      return h("label", { class: "field check" }, inp, h("span", {}, label));
+    };
+    const numField = (k, label, hint, def) => {
+      const inp = h("input", { type: "number", min: 0, value: a[k] ?? def });
+      inp.addEventListener("change", () => set(k, inp.value === "" ? def : Number(inp.value)));
+      return h("label", { class: "field" }, h("span", { class: "flabel" }, label), inp, hint ? h("span", { class: "hint" }, hint) : null);
+    };
+    const notify = h("input", { value: a.notify ?? "", placeholder: "notify.mobile_app_…", list: "sn-notify" });
+    notify.addEventListener("change", () => set("notify", notify.value.trim()));
+    const services = Object.keys(this.hass?.services?.notify ?? {}).sort();
+    const limits = Object.values(this.desc.limits ?? {});
+    return h("section", { class: "card-box" }, h("h3", {}, "Benachrichtigungen"),
+      h("p", { class: "muted" }, `Überwacht ${limits.filter((l) => l.quelle === "sicherung").length} Sicherungen (Nennstrom × 230 V) und ${limits.filter((l) => l.quelle === "knoten").length} Knoten mit eigener Leistungsgrenze. `
+        + "Jeder Fall erscheint als HA-Benachrichtigung, verschwindet von selbst wieder und löst das Ereignis »stromnetz_alarm« für eigene Automationen aus."),
+      check("enabled", "Überlast melden"),
+      numField("breaker_pct", "Grenze einer Sicherung (% vom Nennstrom)", "100 % = z. B. 3680 W bei 16 A. Eigene Grenzen je Knoten in dessen Eigenschaften.", 100),
+      numField("delay", "Mindestdauer (Sekunden)", "So lange muss die Grenze überschritten sein, damit kurze Anlaufspitzen nicht melden.", 60),
+      check("negative", "Negatives Sonstiges melden"),
+      numField("tolerance", "Toleranz für negatives Sonstiges (W)", "Kleinere Fehlbeträge gelten als Messungenauigkeit und werden weder angezeigt noch gemeldet.", 10),
+      h("label", { class: "field" }, h("span", { class: "flabel" }, "Zusätzlich senden an"), notify,
+        h("span", { class: "hint" }, "Optional, z. B. notify.mobile_app_iphone. Leer: nur HA-Benachrichtigung."),
+        h("datalist", { id: "sn-notify" }, ...services.map((x) => h("option", { value: `notify.${x}` })))));
   }
 
   // ── Daten ─────────────────────────────────────────────────────────────────
@@ -1834,6 +1959,7 @@ class StromnetzPanel extends HTMLElement {
         field("Präfix der Namen", s, "name_prefix"),
         field("Schreibintervall (Sekunden)", s, "write_interval",
           "Höchstens ein neuer Wert je Sensor in diesem Abstand; der letzte Wert kommt immer an. Hält die HA-Datenbank klein. 0 = sofort.")),
+      this.alertSettings(),
       h("section", { class: "card-box" }, h("h3", {}, "Bilanz-Töpfe"),
         h("p", { class: "muted" }, "Gruppen ohne eigene HA-Area, z. B. »Klimaanlagen« oder »Nicht erfasst«."),
         ...pots.map(([k, v]) => {

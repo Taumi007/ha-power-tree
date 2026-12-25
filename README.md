@@ -16,6 +16,19 @@ Home-Assistant-Integration, mit der sich die Elektroinstallation eines Hauses do
 - **Sensoren** für Sonstiges/Rest, Verbraucher, Summen und Gruppen (Area/Topf, Stockwerk, Phase, Kasten je Phase). Sie werden bei jeder Zustandsänderung ihrer Quellen neu berechnet. Topf-Sensoren hängen an einem eigenen Dienst-Gerät je Topf (ohne Bereich), Abgangs-Sensoren an einem Gerät mit Name und Bereich des Messgeräts. Die entity_ids bildet Home Assistant daraus, z. B. `sensor.kuche_leistung`.
 - **Speicher** in `.storage/stromnetz`. Ein YAML-Export ist möglich.
 
+## Durchgänge
+Manche Geräte sind kein eigener Abzweig, die Leitung geht nur hindurch: FI-Schutzschalter, Zwischenzähler ohne eigenen Zähler in HA, die Nachzählersicherung vor weiteren Hutschienengeräten. Der Fluss blendet sie standardmäßig aus („Durchgänge: Aus“), ihre Abgänge hängen dann direkt am Knoten darüber. Je Knoten lässt sich das im Kontextmenü oder in den Eigenschaften ändern (automatisch, immer ausblenden, immer zeigen).
+
+## Warnungen und Benachrichtigungen
+- **Sonstiges negativ:** Messen die Geräte unter einem Zähler zusammen mehr als der Zähler selbst, bleibt der Sonstiges-Sensor bei 0 W und bekommt das Attribut `fehlbetrag` (W). Fluss, Bilanz („Prüfung“) und Daten zeigen das rot an. Kleine Fehlbeträge unter der Toleranz (Standard 10 W) gelten als Messungenauigkeit.
+- **Überlast:** Jede Sicherung mit Nennstrom hat eine Grenze von Nennstrom × 230 V (Prozent einstellbar), jeder Knoten kann eine eigene Leistungsgrenze bekommen, z. B. eine Steckdose oder ein Gerät mit begrenzter Leistung. Bleibt die Leistung länger als die Mindestdauer darüber, erscheint eine HA-Benachrichtigung, optional zusätzlich über einen `notify`-Dienst. Sie verschwindet von selbst, wenn die Leistung wieder unter 90 % der Grenze fällt.
+- Jeder Fall löst das Ereignis `stromnetz_alarm` aus (`art`: `ueberlast` oder `negativ`, `aktiv`, `knoten`, `name`, `adresse`, `wert`, `grenze`) – für eigene Automationen.
+- Einstellungen unter Daten → Einstellungen → Benachrichtigungen.
+
+## WebSocket-API
+- `stromnetz/get`, `stromnetz/validate`, `stromnetz/save` (ganzes Netz), `stromnetz/export_yaml`, `stromnetz/shelly`.
+- `stromnetz/patch_nodes` ändert einzelne Knoten, ohne das ganze Netz zu senden: `add` (Liste neuer Knoten), `update` (`{id: {feld: wert}}`, Umhängen über `parent`), `remove` (Liste von IDs; Kinder rücken zum Elternknoten auf). Antwortet standardmäßig nur mit `saved`, `errors` und `warnings`.
+
 ## Adressen
 Adressen hängen an der Verdrahtung, nicht am Raum:
 
@@ -32,6 +45,7 @@ Hutschienengeräte mit mehreren Kanälen (Shelly Pro 4PM, 3-poliger LS) haben pr
 
 ## Entwicklung
 - `uv run tests/gen_desc.py` erzeugt aus dem erfundenen Beispielhaus (`tests/example_house.py`) die Testdaten. Danach `python3 -m http.server` im Repo starten und `tests/harness/index.html` öffnen, um das Panel mit nachgebautem `hass` zu testen.
+- `tests/ha` enthält Integrationstests mit einer HA-Testinstanz: `uv venv && uv pip install pytest-homeassistant-custom-component`, dann `.venv/bin/python -m pytest -c tests/ha/pytest.ini tests/ha`.
 - `scripts/deploy.sh` kopiert die Integration nach `/Volumes/config/custom_components/stromnetz`. Änderungen am Python-Code brauchen danach einen HA-Neustart, Änderungen an den Panel-Dateien nur ein Neuladen der Seite.
 
 ## Lizenz

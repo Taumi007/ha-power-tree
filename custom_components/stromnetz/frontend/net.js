@@ -76,6 +76,30 @@ export class Net {
     return this.nodes.get(id)?.meter || this.mountMeters?.get(id)?.entity || null;
   }
 
+  // Durchgang: Gerät, durch das die Leitung nur hindurchgeht (FI, Zwischenzähler ohne eigenen Zähler,
+  // Nachzähler-/Hauptsicherung vor weiteren Hutschienengeräten). Der Fluss kann sie ausblenden.
+  // node.passthrough: true/false erzwingt, null = automatisch
+  isPassthrough(id) {
+    const n = this.nodes.get(id);
+    if (!n) return false;
+    if (n.passthrough === true || n.passthrough === false) return n.passthrough && this.kids(id).length > 0;
+    return this.autoPassthrough(id);
+  }
+
+  // FI- und Zähler-Kanäle ohne eigenen Zähler gelten auch ohne Abgänge als Durchgang (z. B. der N-Pol)
+  autoPassthrough(id) {
+    const n = this.nodes.get(id);
+    if (!n || this.meterOf(id) || n.switch || n.feed_in) return false;
+    const m = n.module ? this.modules.get(n.module) : null;
+    if (n.kind === "rcd" || (m && (m.type === "rcd" || m.type === "meter"))) return true;
+    return !!(m && n.parent === "grid" && n.kind === "breaker" && this.kids(id).length
+      && this.kids(id).every((c) => this.nodes.get(c)?.module));
+  }
+
+  limit(id) {
+    return this.desc.limits?.[id] ?? null;
+  }
+
   kids(id) {
     return this.children.get(id) ?? [];
   }

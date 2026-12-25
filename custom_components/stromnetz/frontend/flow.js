@@ -1,10 +1,10 @@
 // Flussdiagramm: Netzanschluss → Kasten je Phase → Abgänge → … → Geräte
 import { GRID, MDI, NEUTRAL, PHASES, PHASE_LABEL, fmtW, h, icon, num, svg } from "./util.js";
 
-const W = 228;
-const H = 54;
+const W = 248;
+const H = 58;
 const GAP = 76;
-const PITCH = 66;
+const PITCH = 70;
 const GRID_H = H + 3 * 24 + 30;
 const COLLAPSE_KEY = "stromnetz.collapsed";
 
@@ -56,6 +56,7 @@ export class FlowView {
       b(MDI.fit, "Einpassen", () => this.fit()),
       this.wheelSwitch(),
       this.groupSwitch(),
+      this.passSwitch(),
       h("button", { class: "chip wide-only", onclick: () => this.collapseTo("breaker") }, "Bis Sicherungen"),
       h("button", { class: "chip wide-only", onclick: () => this.collapseTo(null) }, "Alles ausklappen"),
       // Handy: Ein-/Ausklappen im Menü, damit alles in eine Zeile passt
@@ -64,6 +65,7 @@ export class FlowView {
         this.p.menu(e.clientX, e.clientY - 90, [
           { label: "Bis Sicherungen einklappen", icon: MDI.collapse, action: () => this.collapseTo("breaker") },
           { label: "Alles ausklappen", icon: MDI.expand, action: () => this.collapseTo(null) },
+          { label: this.showPass ? "Durchgänge ausblenden" : "Durchgänge zeigen", icon: MDI.link, action: () => this.setShowPass(!this.showPass) },
         ]);
       } }, icon("M12,16A2,2 0 0,1 14,18A2,2 0 0,1 12,20A2,2 0 0,1 10,18A2,2 0 0,1 12,16M12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8A2,2 0 0,1 10,6A2,2 0 0,1 12,4Z")));
   }
@@ -88,6 +90,68 @@ export class FlowView {
 
   get total() {
     return this.groupMode === "total";
+  }
+
+  // Durchgänge (FI, Zwischenzähler, Nachzählersicherung …) ausblenden: ihre Kinder hängen dann direkt am
+  // nächsten sichtbaren Knoten darüber
+  get showPass() {
+    try {
+      return localStorage.getItem("stromnetz.passthrough") === "show";
+    } catch {
+      return !!this._showPass;
+    }
+  }
+
+  setShowPass(v) {
+    this._showPass = v;
+    try {
+      localStorage.setItem("stromnetz.passthrough", v ? "show" : "hide");
+    } catch {
+      /* ohne Speicher */
+    }
+    this._passDraw?.();
+    this.render();
+    this.fit();
+  }
+
+  passSwitch() {
+    const wrap = h("div", { class: "segment wheel pass-mode wide-only", role: "group", "aria-label": "Durchgänge",
+      title: "Durchgänge wie FI, Zwischenzähler ohne eigenen Zähler oder die Nachzählersicherung: Leitung geht nur hindurch. Ausgeblendet hängen ihre Abgänge direkt am Knoten darüber. Je Knoten im Kontextmenü änderbar." });
+    const draw = () => {
+      wrap.replaceChildren(h("span", { class: "wl" }, "Durchgänge"),
+        ...[[false, "Aus"], [true, "Zeigen"]].map(([k, l]) => h("button", {
+          class: this.showPass === k ? "active" : "", "aria-pressed": this.showPass === k ? "true" : "false",
+          onclick: () => { if (this.showPass !== k) this.setShowPass(k); },
+        }, l)));
+    };
+    this._passDraw = draw;
+    draw();
+    return wrap;
+  }
+
+  isPass(id) {
+    return !this.showPass && this.p.net.isPassthrough(id);
+  }
+
+  // Sichtbare Kinder: Durchgänge werden übersprungen
+  kids(id) {
+    const out = [];
+    for (const c of this.p.net.kids(id)) {
+      if (this.isPass(c)) out.push(...this.kids(c));
+      else out.push(c);
+    }
+    return out;
+  }
+
+  // Ausgeblendete Durchgänge zwischen einem Knoten und seinem sichtbaren Elternknoten
+  via(id) {
+    const net = this.p.net, out = [];
+    let k = net.nodes.get(id)?.parent;
+    while (k && k !== GRID && this.isPass(k)) {
+      out.unshift(net.address(k) || net.name(k, this.p.hass));
+      k = net.nodes.get(k)?.parent;
+    }
+    return out;
   }
 
   groupKey(rootId) {
@@ -226,7 +290,7 @@ export class FlowView {
       if (it.type === "node") {
         // Geräte eines Unterverteilers, der an diesem Knoten hängt, unter einer eigenen Kasten-Karte bündeln
         const own = [], sub = new Map();
-        for (const c of it.ids.flatMap((x) => net.kids(x))) {
+        for (const c of it.ids.flatMap((x) => this.kids(x))) {
           const cn = net.nodes.get(c);
           const cab = cn.module ? net.modules.get(cn.module)?.cabinet : null;
           if (cab && cab !== net.cabinetOf(it.id)) {
@@ -252,7 +316,7 @@ export class FlowView {
       return it;
     };
     const groups = new Map();
-    for (const id of net.kids(GRID)) {
+    for (const id of this.kids(GRID)) {
       const cab = net.cabinetOf(id);
       const ph = net.phase(id);
       const key = this.groupKey(id);
@@ -305,7 +369,7 @@ export class FlowView {
     if (!id) return 0;
     const net = this.p.net;
     let n = 0;
-    const walk = (k) => net.kids(k).forEach((c) => { n++; walk(c); });
+    const walk = (k) => this.kids(k).forEach((c) => { n++; walk(c); });
     walk(id);
     return n;
   }
@@ -346,7 +410,7 @@ export class FlowView {
   breakerLevel() {
     const set = new Set();
     for (const n of this.p.data.nodes) {
-      if ((n.module || n.kind === "breaker" || n.kind === "unknown") && n.kind !== "rcd" && this.p.net.kids(n.id).length) set.add(n.id);
+      if ((n.module || n.kind === "breaker" || n.kind === "unknown") && n.kind !== "rcd" && !this.isPass(n.id) && this.kids(n.id).length) set.add(n.id);
     }
     return set;
   }
@@ -488,8 +552,8 @@ export class FlowView {
       el = h("div", { ...base, class: `card group-card${it.phase ? " tinted" : ""}`, style: { ...base.style, ...(it.phase ? { "--tint": this.phaseColor(it.phase) } : {}) } },
         h("div", { class: "txt" },
           h("div", { class: "title" }, cab ? cab.name : "Ohne Kasten"),
-          h("div", { class: "sub" }, `${cab ? cab.code : "?"} · ${it.allPhases ? `${it.members.length} Abgänge` : it.phase ? PHASE_LABEL[it.phase] : "Phase unbekannt"}${it.hidden ? ` · +${it.hidden} eingeklappt` : ""}`)),
-        v);
+          h("div", { class: "sub" }, `${cab ? cab.code : "?"} · ${it.allPhases ? `${it.members.length} Abgänge` : it.phase ? PHASE_LABEL[it.phase] : "Phase unbekannt"}`)),
+        v, this.badge(it));
       el.addEventListener("dblclick", () => this.toggle(it.key));
       el.addEventListener("contextmenu", (e) => this.p.contextGroup(e, it));
       el.addEventListener("click", () => this.p.pickTarget({ type: "group", phase: it.phase, cabinet: it.cabinet }));
@@ -498,23 +562,31 @@ export class FlowView {
       const v = h("span", { class: "val" });
       this.live.push({ kind: "text", el: v, get: () => this.itemValue(it) });
       el = h("div", { ...base, class: "card group-card subcab" },
-        h("span", { class: "kicon" }, icon(MDI.cabinet, 16)),
         h("div", { class: "txt" }, h("div", { class: "title" }, cab?.name ?? it.cabinet),
-          h("div", { class: "sub" }, `${cab?.code ?? "?"} · Unterverteiler · ${it.members.length} Abgänge${it.hidden ? ` · +${it.hidden} eingeklappt` : ""}`)),
-        v);
+          h("div", { class: "sub" }, `${cab?.code ?? "?"} · Unterverteiler · ${it.members.length} Abgänge`)),
+        v, this.badge(it));
       el.addEventListener("dblclick", () => this.toggle(it.key));
       el.addEventListener("click", () => (this.p.picking ? this.p.pickTarget({ type: "node", id: it.parentId }) : this.p.select({ type: "cabinet", id: it.cabinet })));
     } else if (it.type === "loose") {
       el = h("div", { ...base, class: "card group-card loose" },
         h("div", { class: "txt" }, h("div", { class: "title" }, "Nicht verbunden"),
-          h("div", { class: "sub" }, it.hidden ? `+${it.hidden} eingeklappt` : "Knoten ohne Einspeisung")));
+          h("div", { class: "sub" }, "Knoten ohne Einspeisung")), this.badge(it));
       el.addEventListener("dblclick", () => this.toggle("loose"));
     } else if (it.type === "rest") {
       const v = h("span", { class: "val" });
-      this.live.push({ kind: "text", el: v, get: () => this.itemValue(it) });
+      const normal = it.gridRest ? "Zuleitung ohne Messung" : "Rest ohne eigenen Zähler";
+      const sub = h("div", { class: "sub" }, normal);
       el = h("div", { ...base, class: "card rest-card" },
         h("div", { class: "txt" }, h("div", { class: "title" }, it.gridRest ? (it.phase ? `${PHASE_LABEL[it.phase]} nicht erfasst` : "Nicht erfasst") : "Sonstiges"),
-          h("div", { class: "sub" }, it.gridRest ? "Zuleitung ohne Messung" : "Rest ohne eigenen Zähler")), v);
+          sub), v);
+      // Fehlbetrag (Attribut des Sensors): die Kinder messen mehr als der Zähler → Warnung statt 0 W
+      this.live.push({ kind: "custom", update: () => {
+        const d = this.deficit(it);
+        el.classList.toggle("negative", d > 0);
+        v.textContent = d > 0 ? `−${fmtW(d)}` : fmtW(this.itemValue(it));
+        sub.textContent = d > 0 ? "Darunter mehr gemessen als oben" : normal;
+        el.title = d > 0 ? `Sonstiges wäre ${fmtW(-d)}: Die Zähler darunter messen zusammen mehr als der Zähler darüber. Meist hängt ein Zähler am falschen Knoten, misst doppelt oder der obere Zähler ist zu ungenau.` : "";
+      } });
       el.addEventListener("click", () => this.p.moreInfo(it.entity));
     } else {
       const n = net.nodes.get(it.id);
@@ -526,22 +598,31 @@ export class FlowView {
       const area = net.area(it.id);
       const areaHint = area && (!parent || net.area(parent) !== area) ? net.areaName(area) : null;
       const addr = merged ? (net.address(it.id) ?? "").replace(/\.(L[123]|N|\d+)$/, "") : net.address(it.id);
-      const sub = [addr, merged ? `${it.ids.length}-polig` : null, it.loose ? "nicht verbunden" : areaHint, it.hidden ? `+${it.hidden}` : null].filter(Boolean).join(" · ");
+      const kindWord = n.feed_in ? "Einspeisung" : n.kind === "outlet" ? "Steckdose" : null;
+      const subParts = [addr, merged ? `${it.ids.length}-polig` : null, kindWord, it.loose ? "nicht verbunden" : areaHint].filter(Boolean);
+      const sub = h("div", { class: "sub" }, subParts.join(" · "));
       const title = merged ? net.name(it.id, this.p.hass).replace(/\s+(L[123]|Phase [ABC]|N|Kanal \d+)$/i, "") : net.name(it.id, this.p.hass);
-      const kindIcon = n.feed_in ? MDI.solar : n.kind === "outlet" ? MDI.outlet : n.switch ? MDI.toggle : null;
+      const via = this.via(it.id);
       el = h("div", {
         ...base,
-        class: `card node-card kind-${n.kind}${it.loose ? " loose-node" : ""}${sel?.type === "node" && sel.id === it.id ? " selected" : ""}${this.p.picking === it.id ? " picking" : ""}${n.meter ? "" : " unmetered"}`,
+        class: `card node-card kind-${n.kind}${it.loose ? " loose-node" : ""}${sel?.type === "node" && sel.id === it.id ? " selected" : ""}${this.p.picking === it.id ? " picking" : ""}${net.meterOf(it.id) ? "" : " unmetered"}`,
+        title: [title, via.length ? `über ${via.join(" › ")} (Durchgang ausgeblendet)` : null].filter(Boolean).join("\n"),
       },
-        kindIcon ? h("span", { class: "kicon" }, icon(kindIcon, 16)) : null,
-        h("div", { class: "txt" }, h("div", { class: "title" }, title), h("div", { class: "sub" }, sub)),
-        n.switch && !merged ? (() => {
-          const t = this.p.toggleButton(n);
-          t.addEventListener("pointerdown", (e) => e.stopPropagation());
-          this.live.push({ kind: "toggle", el: t, entity: n.switch });
-          return t;
-        })() : null,
-        v);
+        h("div", { class: "txt" }, h("div", { class: "title" }, title), sub),
+        v, this.badge(it));
+      // Schalter: Zustand nur anzeigen (aus = abgeblendet), Schalten über das Kontextmenü
+      if (n.switch && !merged) this.live.push({ kind: "custom", update: () => {
+        const st = this.p.hass?.states[n.switch]?.state;
+        el.classList.toggle("switched-off", st === "off");
+        sub.textContent = [...subParts, st === "off" ? "ausgeschaltet" : null].filter(Boolean).join(" · ");
+      } });
+      // Leistungsgrenze (Sicherung oder eigene): überschritten → rot
+      const lims = it.ids.map((x) => [x, net.limit(x)]).filter(([, l]) => l);
+      if (lims.length) this.live.push({ kind: "custom", update: () => {
+        const over = lims.find(([x, l]) => (net.value(x, this.p.hass) ?? 0) > l.limit);
+        el.classList.toggle("over", !!over);
+        v.title = over ? `Über der Grenze von ${fmtW(over[1].limit)}${over[1].quelle === "sicherung" ? ` (${over[1].rating} A)` : ""}` : `Grenze ${fmtW(lims[0][1].limit)}`;
+      } });
       const tint = (n.module || n.kind === "breaker" || n.kind === "unknown") && phase ? this.phaseColor(phase) : null;
       if (tint) {
         el.classList.add("tinted");
@@ -553,8 +634,30 @@ export class FlowView {
     return el;
   }
 
+  // Knopf am rechten Rand: eingeklappt »+n« (Anzahl dahinter), ausgeklappt »−«
+  badge(it) {
+    const hidden = it.hidden ?? 0;
+    if (!hidden && !it.children.some((c) => c.type !== "rest")) return null;
+    const b = h("button", {
+      class: `kbadge${hidden ? " closed" : ""}`,
+      title: hidden ? `${hidden} Knoten eingeklappt – klicken zum Ausklappen` : "Einklappen",
+      "aria-label": hidden ? `${hidden} eingeklappte Knoten ausklappen` : "Einklappen",
+      onclick: (e) => { e.stopPropagation(); this.toggle(it.key); },
+    }, hidden ? `+${hidden}` : "−");
+    b.addEventListener("pointerdown", (e) => e.stopPropagation());
+    b.addEventListener("dblclick", (e) => e.stopPropagation());
+    return b;
+  }
+
+  // Fehlbetrag in W der Sonstiges-Sensoren eines Rest-Eintrags (0 = keiner)
+  deficit(it) {
+    const es = it.entities ?? [it.entity];
+    return es.reduce((a, e) => a + (parseFloat(this.p.hass?.states[e]?.attributes?.fehlbetrag) || 0), 0);
+  }
+
   updateValues() {
     for (const l of this.live) {
+      if (l.kind === "custom") { l.update(); continue; }
       const v = l.get ? l.get() : null;
       if (l.kind === "toggle") this.p.syncToggle(l.el, l.entity);
       else if (l.kind === "text") l.el.textContent = fmtW(v);
@@ -576,16 +679,16 @@ export class FlowView {
     if (this.collapsed.has(key)) {
       this.collapsed.delete(key);
       let kids = [];
-      if (net.nodes.has(key)) kids = this.membersOf(key).flatMap((m) => net.kids(m));
+      if (net.nodes.has(key)) kids = this.membersOf(key).flatMap((m) => this.kids(m));
       else if (key === "loose") kids = net.kids(null);
       else if (key.startsWith("cab:")) {
         const [, cab, parent] = key.split(":");
-        kids = net.kids(parent).filter((c) => net.modules.get(net.nodes.get(c).module ?? "")?.cabinet === cab);
+        kids = this.kids(parent).filter((c) => net.modules.get(net.nodes.get(c).module ?? "")?.cabinet === cab);
       }
       else if (key.startsWith("grp:")) {
-        kids = net.kids(GRID).filter((id) => this.groupKey(id) === key);
+        kids = this.kids(GRID).filter((id) => this.groupKey(id) === key);
       }
-      for (const c of kids) if (net.kids(c).length) this.collapsed.add(c);
+      for (const c of kids) if (this.kids(c).length) this.collapsed.add(c);
     } else this.collapsed.add(key);
     this.saveCollapsed();
     this.render();
@@ -600,6 +703,8 @@ export class FlowView {
 
   focus(id) {
     const net = this.p.net;
+    // ausgeblendeter Durchgang: auf den ersten sichtbaren Abgang darunter zeigen
+    while (this.isPass(id) && this.kids(id).length) id = this.kids(id)[0];
     for (const a of net.ancestors(id)) { this.collapsed.delete(a); this.collapsed.delete(this.mergedPrimary?.get(a)); }
     for (const k of [...this.collapsed]) if (k.startsWith("cab:")) {
       const [, cab, parent] = k.split(":");
@@ -764,7 +869,7 @@ export class FlowView {
           const now = Date.now();
           if (this.lastClick?.key === it.key && now - this.lastClick.t < 400) {
             this.lastClick = null;
-            if (this.p.net.kids(it.id).length) this.toggle(it.id);
+            if (it.ids.some((x) => this.kids(x).length)) this.toggle(it.id);
             return;
           }
           this.lastClick = { key: it.key, t: now };

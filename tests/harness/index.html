@@ -22,7 +22,7 @@
 <stromnetz-panel></stromnetz-panel>
 <script type="module">
   if (location.hash === "#light") document.documentElement.classList.add("light");
-  const [desc, states] = await Promise.all([fetch(new URLSearchParams(location.search).get("desc") ?? "desc.json").then((r) => r.json()), fetch("states.json").then((r) => r.json())]);
+  const [desc, states] = await Promise.all([fetch(new URLSearchParams(location.search).get("desc") ?? "desc.json").then((r) => r.json()), fetch(new URLSearchParams(location.search).get("states") ?? "states.json").then((r) => r.json())]);
   for (const [k, v] of Object.entries(states)) v.entity_id = k;
   window.calls = [];
   const hass = {

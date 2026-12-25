@@ -17,6 +17,7 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from . import StromnetzConfigEntry
 from .const import DOMAIN
 from .model import ModelError, SensorDef
+from .monitor import Monitor
 
 _LOGGER = logging.getLogger(__name__)
 # Änderungen kleiner als das schreiben wir nicht (W)
@@ -76,14 +77,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry,
         interval = max(0.0, min(3600.0, float(runtime.data["settings"].get("write_interval", 30))))
     except (TypeError, ValueError):
         interval = 30.0
+    try:
+        tolerance = max(0.0, float(runtime.data["settings"]["alerts"].get("tolerance", 10)))
+    except (TypeError, ValueError, KeyError):
+        tolerance = 10.0
     entities = []
     for d in defs:
         if d.device:
             info, dev = devices[f"{entry.entry_id}_{d.device['kind']}_{d.device['key']}"]
             _migrate_entity_id(hass, ent_reg, d, dev, prefix)
-            entities.append(StromnetzSensor(d, prefix, info, interval))
+            entities.append(StromnetzSensor(d, prefix, info, interval, tolerance))
         else:
-            entities.append(StromnetzSensor(d, prefix, main, interval))
+            entities.append(StromnetzSensor(d, prefix, main, interval, tolerance))
 
     # Sensoren und Geräte, die es im Netz nicht mehr gibt, aus den Registries entfernen
     wanted = {e.unique_id for e in entities}
@@ -95,7 +100,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry,
         if not any(i[0] == DOMAIN and i[1] in wanted_devs for i in dev.identifiers):
             dev_reg.async_remove_device(dev.id)
 
+    rest_keys = {d.key: d.node for d in defs if d.role == "rest" or d.attrs.get("gruppe") == "raum_sonstiges"}
+    monitor = Monitor(hass, netz, rest_keys)
+    for ent in entities:
+        ent.monitor = monitor
+    entry.async_on_unload(monitor.stop)
     async_add_entities(entities)
+    monitor.start()
 
     by_source: dict[str, list[StromnetzSensor]] = {}
     for ent in entities:
@@ -156,8 +167,16 @@ class StromnetzSensor(SensorEntity):
     _attr_native_unit_of_measurement = UnitOfPower.WATT
     _attr_suggested_display_precision = 1
 
-    def __init__(self, definition: SensorDef, prefix: str, device: DeviceInfo, interval: float = 30.0) -> None:
+    def __init__(self, definition: SensorDef, prefix: str, device: DeviceInfo, interval: float = 30.0,
+                 tolerance: float = 10.0) -> None:
         self.definition = definition
+        # Sonstiges kann nicht negativ sein: misst die Summe der Kinder mehr als der Zähler, steht der
+        # Fehlbetrag (gerundet, über der Toleranz) als Attribut am Sensor, der Zustand bleibt 0
+        self._checks_negative = definition.role == "rest" or definition.attrs.get("gruppe") == "raum_sonstiges"
+        self._tolerance = tolerance
+        self._deficit: int | None = None
+        self._written_deficit: int | None = None
+        self.monitor: Monitor | None = None
         # Schreibdrossel: höchstens ein Zustand je Intervall, der letzte Wert kommt immer an
         self._interval = interval
         self._last_write = 0.0
@@ -179,6 +198,7 @@ class StromnetzSensor(SensorEntity):
     async def async_added_to_hass(self) -> None:
         self.recalculate()
         self._written = self._attr_native_value
+        self._written_deficit = self._deficit
         self._last_write = time.monotonic()
         self.async_on_remove(self._cancel_pending)
         dev = self.definition.device
@@ -223,14 +243,36 @@ class StromnetzSensor(SensorEntity):
         self.recalculate()
         new = self._attr_native_value
         old = self._written
-        if new is not None and old is not None and abs(new - old) < DEADBAND:
+        same_deficit = self._deficit == self._written_deficit
+        if new is not None and old is not None and abs(new - old) < DEADBAND and same_deficit:
             return
-        if new is None and old is None:
+        if new is None and old is None and same_deficit:
             return
         self._written = new
+        self._written_deficit = self._deficit
         self._last_write = time.monotonic()
         self.async_write_ha_state()
 
     @callback
     def recalculate(self) -> None:
         self._attr_native_value = self.definition.value(self._state_of)
+        if not self._checks_negative:
+            return
+        raw = self.definition.raw(self._state_of)
+        deficit = round(-raw) if raw is not None and -raw > self._tolerance else None
+        # auf 5 W gerundet, damit kleine Schwankungen keine Schreibvorgänge auslösen
+        deficit = (int(5 * round(deficit / 5)) or None) if deficit else None
+        if deficit != self._deficit:
+            self._deficit = deficit
+            attrs = dict(self._attr_extra_state_attributes)
+            if deficit:
+                attrs["fehlbetrag"] = deficit
+            else:
+                attrs.pop("fehlbetrag", None)
+            self._attr_extra_state_attributes = attrs
+            if self.monitor:
+                self.monitor.report_deficit(self.definition.key, deficit)
+
+    @property
+    def deficit(self) -> int | None:
+        return self._deficit

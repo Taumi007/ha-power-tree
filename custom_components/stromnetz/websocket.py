@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 import voluptuous as vol
@@ -28,8 +29,10 @@ def _describe(hass: HomeAssistant, entry, data: dict) -> dict[str, Any]:
     netz = entry.runtime_data.netz(hass, data)
     sensors: dict[str, dict] = {}
     groups: list[dict] = []
+    limits: dict[str, dict] = {}
     error = None
     if not netz.errors:
+        limits = {k: {f: v[f] for f in ("limit", "quelle", "rating")} for k, v in netz.limits().items()}
         try:
             defs = netz.sensors()
         except ModelError as err:
@@ -47,7 +50,7 @@ def _describe(hass: HomeAssistant, entry, data: dict) -> dict[str, Any]:
             elif d.key.endswith("_sonstiges_leistung") or d.key.endswith("_verbraucher_leistung"):
                 sensors.setdefault(f"grid:{d.attrs.get('phase')}", {})[d.role] = eid
     return {"data": netz.data, "addresses": netz.addresses, "errors": netz.errors + ([error] if error else []),
-            "warnings": netz.warnings, "sensors": sensors, "groups": groups,
+            "warnings": netz.warnings, "sensors": sensors, "groups": groups, "limits": limits,
             "areas": areas, "floors": floors}
 
 
@@ -79,26 +82,80 @@ async def ws_save(hass: HomeAssistant, connection, msg) -> None:
     if entry is None:
         connection.send_error(msg["id"], "not_loaded", "Stromnetz ist nicht eingerichtet")
         return
-    data = normalize(msg["data"])
+    await _store(hass, connection, msg, entry, normalize(msg["data"]))
+
+
+async def _store(hass: HomeAssistant, connection, msg, entry, data: dict, brief: bool = False) -> None:
     desc = _describe(hass, entry, data)
+    if brief:
+        # nur das Ergebnis, ohne das ganze Netz (für Skripte und Werkzeuge)
+        out = {"errors": desc["errors"], "warnings": desc["warnings"]}
+    else:
+        out = desc
     if desc["errors"]:
-        connection.send_result(msg["id"], {"saved": False, **desc})
+        connection.send_result(msg["id"], {"saved": False, **out})
         return
     old = entry.runtime_data.data
     entry.runtime_data.data = desc["data"]
     await entry.runtime_data.store.async_save(desc["data"])
     if _structure(old) != _structure(desc["data"]):
         hass.config_entries.async_schedule_reload(entry.entry_id)
-    connection.send_result(msg["id"], {"saved": True, **desc})
+    connection.send_result(msg["id"], {"saved": True, **out})
 
 
 def _structure(data: dict) -> Any:
     """Alles, was Sensoren beeinflusst (ohne Positionen, Notizen, Einklappen)."""
-    skip = {"pos", "collapsed", "notes"}
+    skip = {"pos", "collapsed", "notes", "passthrough"}
     return (data.get("settings", {}).get("prefix"), data.get("settings", {}).get("name_prefix"),
-            data.get("settings", {}).get("write_interval"),
+            data.get("settings", {}).get("write_interval"), data.get("settings", {}).get("alerts"),
             data.get("grid"), data.get("pots"), data.get("cabinets"), data.get("modules"),
             [{k: v for k, v in n.items() if k not in skip} for n in data.get("nodes", [])])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({
+    vol.Required("type"): "stromnetz/patch_nodes",
+    vol.Optional("add", default=[]): [dict],
+    vol.Optional("update", default={}): {str: dict},
+    vol.Optional("remove", default=[]): [str],
+    vol.Optional("brief", default=True): bool,
+})
+@websocket_api.async_response
+async def ws_patch_nodes(hass: HomeAssistant, connection, msg) -> None:
+    """Einzelne Knoten anlegen, ändern (auch umhängen über »parent«) oder entfernen, ohne das ganze
+    Netz zu senden. Entfernte Knoten nehmen ihre Kinder nicht mit: die hängen danach am Elternknoten."""
+    entry = _entry(hass)
+    if entry is None:
+        connection.send_error(msg["id"], "not_loaded", "Stromnetz ist nicht eingerichtet")
+        return
+    data = copy.deepcopy(entry.runtime_data.data)
+    nodes = {n["id"]: n for n in data["nodes"]}
+    for nid, fields in msg["update"].items():
+        if nid not in nodes:
+            connection.send_error(msg["id"], "not_found", f"Knoten {nid} fehlt")
+            return
+        nodes[nid].update({k: v for k, v in fields.items() if k != "id"})
+    for n in msg["add"]:
+        if not n.get("id") or n["id"] in nodes:
+            connection.send_error(msg["id"], "invalid", f"Knoten-ID {n.get('id')!r} fehlt oder ist vergeben")
+            return
+        data["nodes"].append(n)
+        nodes[n["id"]] = n
+    gone = set(msg["remove"])
+    for nid in gone:
+        if nid not in nodes:
+            connection.send_error(msg["id"], "not_found", f"Knoten {nid} fehlt")
+            return
+    for n in data["nodes"]:
+        k = n.get("parent")
+        while k in gone:
+            k = nodes[k].get("parent")
+        n["parent"] = k
+    data["nodes"] = [n for n in data["nodes"] if n["id"] not in gone]
+    for c in data["cabinets"]:
+        if c.get("feed") in gone:
+            c["feed"] = None
+    await _store(hass, connection, msg, entry, normalize(data), brief=msg["brief"])
 
 
 @websocket_api.websocket_command({vol.Required("type"): "stromnetz/export_yaml"})
@@ -123,5 +180,5 @@ def ws_shelly(hass: HomeAssistant, connection, msg) -> None:
 
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
-    for cmd in (ws_get, ws_validate, ws_save, ws_export, ws_shelly):
+    for cmd in (ws_get, ws_validate, ws_save, ws_patch_nodes, ws_export, ws_shelly):
         websocket_api.async_register_command(hass, cmd)

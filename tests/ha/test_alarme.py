@@ -1,0 +1,101 @@
+"""Integrationstest: Fehlbetrag am Sonstiges-Sensor, Überlast-Meldung, stromnetz/patch_nodes.
+
+    uv venv && uv pip install pytest-homeassistant-custom-component
+    pytest tests/ha
+"""
+from unittest.mock import patch
+
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
+
+DATA = {
+    "version": 1,
+    "settings": {"prefix": "stromnetz_", "write_interval": 0,
+                 "alerts": {"enabled": True, "delay": 0, "negative": True, "tolerance": 10}},
+    "grid": {"name": "Netz", "pot": None, "phases": {}},
+    "pots": {"haus": {"name": "Haus", "floor": None}},
+    "cabinets": [{"id": "hv", "code": "HV", "name": "HV"}],
+    "modules": [{"id": "f1", "cabinet": "hv", "row": 0, "slot": 0, "type": "breaker", "label": "F1", "rating": 10}],
+    "nodes": [
+        {"id": "f1", "parent": "grid", "kind": "breaker", "module": "f1", "channel": 1, "phase": "A",
+         "meter": "sensor.f1", "area": "haus"},
+        {"id": "dose", "parent": "f1", "kind": "outlet", "meter": "sensor.dose", "limit": 500},
+    ],
+}
+
+
+async def _setup(hass: HomeAssistant, hass_storage):
+    hass_storage["stromnetz"] = {"version": 1, "key": "stromnetz", "data": DATA}
+    hass.states.async_set("sensor.f1", "100")
+    hass.states.async_set("sensor.dose", "50")
+    entry = MockConfigEntry(domain="stromnetz", title="Stromnetz")
+    entry.add_to_hass(hass)
+    # Panel braucht das echte Frontend-Paket, das im Test fehlt
+    hass.config.components.update({"frontend", "panel_custom"})
+    with patch("custom_components.stromnetz._register_panel"):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    return entry
+
+
+def _rest(hass):
+    return next(s for s in hass.states.async_all("sensor") if s.attributes.get("rolle") == "rest"
+                and s.attributes.get("knoten") == "f1")
+
+
+async def test_fehlbetrag_und_ueberlast(hass: HomeAssistant, hass_storage) -> None:
+    await _setup(hass, hass_storage)
+    events = async_capture_events(hass, "stromnetz_alarm")
+    assert float(_rest(hass).state) == 50.0
+    assert "fehlbetrag" not in _rest(hass).attributes
+
+    # Kind misst mehr als der Zähler darüber → Sonstiges 0, Fehlbetrag als Attribut, Meldung
+    hass.states.async_set("sensor.dose", "180")
+    await hass.async_block_till_done()
+    rest = _rest(hass)
+    assert float(rest.state) == 0.0
+    assert rest.attributes["fehlbetrag"] == 80
+    assert any(e.data["art"] == "negativ" and e.data["aktiv"] for e in events)
+
+    # 5 W unter der Toleranz: kein Fehlbetrag mehr, Meldung erledigt
+    hass.states.async_set("sensor.dose", "105")
+    await hass.async_block_till_done()
+    assert "fehlbetrag" not in _rest(hass).attributes
+    assert any(e.data["art"] == "negativ" and not e.data["aktiv"] for e in events)
+
+    # Steckdose über ihrer eigenen Grenze (500 W), Sicherung über 10 A × 230 V
+    hass.states.async_set("sensor.dose", "600")
+    hass.states.async_set("sensor.f1", "2400")
+    await hass.async_block_till_done()
+    over = {e.data["knoten"] for e in events if e.data["art"] == "ueberlast" and e.data["aktiv"]}
+    assert over == {"dose", "f1"}
+    hass.states.async_set("sensor.f1", "1000")
+    await hass.async_block_till_done()
+    assert any(e.data["knoten"] == "f1" and e.data["art"] == "ueberlast" and not e.data["aktiv"] for e in events)
+
+
+async def test_patch_nodes(hass: HomeAssistant, hass_storage, hass_ws_client) -> None:
+    await _setup(hass, hass_storage)
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "stromnetz/patch_nodes",
+                        "add": [{"id": "lampe", "parent": "dose", "kind": "appliance", "meter": "sensor.lampe"}],
+                        "update": {"dose": {"name": "Steckdose Nord"}}})
+    res = await ws.receive_json()
+    assert res["success"], res
+    assert res["result"]["saved"] and not res["result"]["errors"]
+    assert "data" not in res["result"]
+    await hass.async_block_till_done()
+    await ws.send_json({"id": 2, "type": "stromnetz/patch_nodes", "remove": ["dose"]})
+    res = await ws.receive_json()
+    assert res["success"], res
+    assert res["result"]["saved"]
+    await ws.send_json({"id": 3, "type": "stromnetz/get"})
+    res = await ws.receive_json()
+    nodes = {n["id"]: n for n in res["result"]["data"]["nodes"]}
+    assert "dose" not in nodes and nodes["lampe"]["parent"] == "f1"
+    assert res["result"]["limits"]["f1"]["limit"] == 2300
+    # Fehler: doppelter Zähler wird nicht gespeichert
+    await ws.send_json({"id": 4, "type": "stromnetz/patch_nodes",
+                        "add": [{"id": "x", "parent": "f1", "kind": "appliance", "meter": "sensor.lampe"}]})
+    res = await ws.receive_json()
+    assert res["result"]["saved"] is False and res["result"]["errors"]

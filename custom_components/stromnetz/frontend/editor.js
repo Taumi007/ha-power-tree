@@ -64,7 +64,8 @@ export class Editor {
 
   updateValues() {
     for (const l of this.live) {
-      if (l.toggle) this.p.syncToggle(l.el, l.entity);
+      if (l.update) l.update();
+      else if (l.toggle) this.p.syncToggle(l.el, l.entity);
       else l.el.textContent = fmtW(l.get());
     }
   }
@@ -363,6 +364,15 @@ export class Editor {
         h("div", {}, h("div", { class: "dtitle" }, net.name(id, this.p.hass)), h("div", { class: "muted" }, `${net.address(id)} · ${KIND_LABEL[n.kind]}`))),
       this.valueBox(() => net.value(id, this.p.hass), n.meter),
       rest ? h("div", { class: "muted small" }, "Sonstiges: ", (() => { const s = h("span"); this.live.push({ el: s, get: () => num(this.p.hass, rest) }); return s; })()) : null,
+      rest ? (() => {
+        const w = h("div", { class: "warn-line", hidden: true });
+        this.live.push({ el: null, update: () => {
+          const d = parseFloat(this.p.hass?.states[rest]?.attributes?.fehlbetrag) || 0;
+          w.hidden = !d;
+          w.textContent = d ? `Sonstiges wäre −${fmtW(d)}: Die Zähler darunter messen zusammen mehr als dieser Zähler. Prüfen, ob ein Gerät am falschen Knoten hängt oder doppelt zählt.` : "";
+        } });
+        return w;
+      })() : null,
       this.text("Name", n, "name", { placeholder: n.meter ? net.name(id, this.p.hass) : "" }),
       this.select("Art", n, "kind", Object.entries(KIND_LABEL)),
       this.meterField(n),
@@ -372,6 +382,8 @@ export class Editor {
       this.select("Area / Topf", n, "area", this.areaOptions(parentArea)),
       this.segment("Phase", n, "phase", [[null, "erbt"], ...(n.kind === "rcd" ? PHASES_N : PHASES).map((p) => [p, PHASE_LABEL[p], cols[p] ?? "#7d8a96"])], parentPhase ? PHASE_LABEL[parentPhase] : null),
       this.check("Einspeisung (Erzeugung, z. B. Wechselrichter)", n, "feed_in"),
+      n.feed_in ? null : this.limitField(id),
+      kids.length ? this.passField(id) : null,
       h("div", { class: "field" }, h("span", { class: "flabel" }, "Hängt an"),
         h("div", { class: "row" }, h("span", { class: "grow" }, parentLabel),
           h("button", { class: "chip", onclick: () => this.p.startPick(id) }, icon(MDI.move, 16), " Umhängen"))),
@@ -389,6 +401,31 @@ export class Editor {
       this.structure("Struktur", [id], { includeRoot: false, parent: id }),
       h("div", { class: "row end" },
         h("button", { class: "chip danger", onclick: () => this.p.removeNode(id) }, icon(MDI.del, 16), " Entfernen")));
+  }
+
+  // Leistungsgrenze für Benachrichtigungen: eigene Angabe oder aus dem Nennstrom der Sicherung
+  limitField(id) {
+    const n = this.net.nodes.get(id), lim = this.net.limit(id);
+    const auto = lim && lim.quelle === "sicherung" ? `${fmtW(lim.limit)} aus ${lim.rating} A` : null;
+    return this.number("Leistungsgrenze (W)", n, "limit", {
+      min: 1, placeholder: auto ? `${Math.round(lim.limit)} (Sicherung)` : "keine",
+      hint: auto ? `Leer: ${auto}. Darüber gibt es eine Benachrichtigung (Daten → Einstellungen).`
+        : "Für Geräte oder Steckdosen mit begrenzter Leistung. Darüber gibt es eine Benachrichtigung.",
+    });
+  }
+
+  passField(id) {
+    const n = this.net.nodes.get(id);
+    const auto = this.net.autoPassthrough(id);
+    const sel = h("select", {},
+      h("option", { value: "", selected: n.passthrough !== true && n.passthrough !== false }, `automatisch (${auto ? "ausgeblendet" : "gezeigt"})`),
+      h("option", { value: "1", selected: n.passthrough === true }, "ausblenden"),
+      h("option", { value: "0", selected: n.passthrough === false }, "immer zeigen"));
+    sel.addEventListener("change", () => {
+      n.passthrough = sel.value === "" ? null : sel.value === "1";
+      this.p.changed({ deferred: true, layoutOnly: true });
+    });
+    return this.field("Durchgang im Fluss", sel, "Leitung geht nur hindurch (FI, Zwischenzähler, Nachzählersicherung): ausgeblendet hängen die Abgänge direkt am Knoten darüber.");
   }
 
   // Zählerfeld: ein Zähler darf nur einmal vorkommen – bei Doppelung Verschieben anbieten

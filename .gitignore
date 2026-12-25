@@ -4,3 +4,4 @@ tests/imported.json
 tests/harness/live-desc.json
 backups/
 tests/areas.json
+tests/harness/live-states.json

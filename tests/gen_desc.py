@@ -47,7 +47,13 @@ for d in defs:
 for n in netz.nodes.values():
     if n["switch"]:
         states[n["switch"]] = {"state": "on", "attributes": {"friendly_name": n["name"] or n["switch"]}}
-desc = {"data": netz.data, "addresses": netz.addresses, "errors": netz.errors, "warnings": netz.warnings, "sensors": sensors, "groups": groups, "areas": areas, "floors": floors}
+# Beispiel für »Sonstiges negativ«: der erste Rest-Sensor bekommt einen Fehlbetrag
+neg = next((v["rest"] for v in sensors.values() if v.get("rest")), None)
+if neg:
+    states[neg]["state"] = "0.0"
+    states[neg]["attributes"]["fehlbetrag"] = 35
+limits = {k: {f: v[f] for f in ("limit", "quelle", "rating")} for k, v in netz.limits().items()}
+desc = {"data": netz.data, "addresses": netz.addresses, "errors": netz.errors, "warnings": netz.warnings, "sensors": sensors, "groups": groups, "limits": limits, "areas": areas, "floors": floors}
 (here / "harness" / "desc.json").write_text(json.dumps(desc, ensure_ascii=False))
 (here / "harness" / "states.json").write_text(json.dumps(states, ensure_ascii=False))
 print(len(states), "States,", len(defs), "Sensoren")

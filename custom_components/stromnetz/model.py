@@ -13,8 +13,10 @@ Gespeicherte Struktur (Version 1):
                  rating, curve, rcd, rcd_ma, notes}]
                Hutschienengerät. Jeder Kanal/Pol ist ein eigener Knoten (node.module + node.channel).
     nodes      [{id, parent, kind, name, seq, label, phase, module, channel, meter,
-                 switch, area, feed_in, sonstiges_id, notes, pos, collapsed}]
+                 switch, area, feed_in, sonstiges_id, notes, pos, collapsed, passthrough, limit}]
                parent = Knoten-ID, "grid" (direkt an der Hauszuleitung) oder None (nicht verbunden)
+               passthrough = None (automatisch), True/False: im Fluss als Durchgang ausblenden
+               limit = Leistungsgrenze in W für Benachrichtigungen (sonst aus der Sicherung)
 
 Rechenregel (wie bisher in generate.py):
     Rest(Knoten)   = Zähler − Σ nächste gemessene Kinder (+ Einspeisung)
@@ -43,6 +45,16 @@ ID_RE = re.compile(r"^[a-z0-9_]+$")
 CODE_RE = re.compile(r"^[A-Za-z0-9]+$")
 
 DEFAULT_COLORS = {"A": "#c08a5b", "B": "#5b8fb0", "C": "#8e7cc3", "N": "#7d8a96"}
+VOLT = 230.0
+# Benachrichtigungen: Überlast (Sicherung oder eigene Grenze) und negatives Sonstiges
+DEFAULT_ALERTS = {
+    "enabled": True,          # Überlast überwachen
+    "breaker_pct": 100,       # Grenze einer Sicherung = Nennstrom × 230 V × Prozent
+    "delay": 60,              # so lange (s) muss die Grenze überschritten sein
+    "notify": "",             # zusätzlich an notify.<dienst>, z. B. notify.mobile_app_iphone
+    "negative": False,        # auch bei negativem Sonstiges benachrichtigen
+    "tolerance": 10,          # W: kleinere Fehlbeträge gelten als Messungenauigkeit
+}
 
 
 class ModelError(Exception):
@@ -53,7 +65,7 @@ def empty() -> dict:
     return {
         "version": 1,
         "settings": {"prefix": "stromnetz_", "name_prefix": "Stromnetz ", "write_interval": 30,
-                     "colors": dict(DEFAULT_COLORS)},
+                     "colors": dict(DEFAULT_COLORS), "alerts": dict(DEFAULT_ALERTS)},
         "grid": {"name": "Netzanschluss", "pot": None,
                  "phases": {p: {"id": f"netz_phase_{p.lower()}", "name": f"Hauszuleitung Phase {p}", "meter": None}
                             for p in PHASES}},
@@ -81,6 +93,10 @@ def normalize(data: dict) -> dict:
         d["settings"].setdefault(key, val)
     for key, val in DEFAULT_COLORS.items():
         d["settings"]["colors"].setdefault(key, val)
+    if not isinstance(d["settings"].get("alerts"), dict):
+        d["settings"]["alerts"] = {}
+    for key, val in DEFAULT_ALERTS.items():
+        d["settings"]["alerts"].setdefault(key, val)
     for p in PHASES:
         d["grid"].setdefault("phases", {}).setdefault(p, base["grid"]["phases"][p])
     for c in d["cabinets"]:
@@ -97,7 +113,8 @@ def normalize(data: dict) -> dict:
         m.setdefault("type", "breaker")
     for n in d["nodes"]:
         for f in ("name", "seq", "label", "phase", "module", "channel", "meter", "switch",
-                  "area", "sonstiges_id", "notes", "pos", "device", "device_channel", "model"):
+                  "area", "sonstiges_id", "notes", "pos", "device", "device_channel", "model",
+                  "passthrough", "limit"):
             n.setdefault(f, None)
         n.setdefault("parent", None)
         n.setdefault("kind", "junction")
@@ -149,6 +166,12 @@ class SensorDef:
             return round(sum(nums), 1) if nums else None
         total = sum(v or 0.0 for v in vals_p) - sum(v or 0.0 for v in vals_m)
         return max(round(total, 1), 0.0)
+
+    def raw(self, state_of) -> float | None:
+        """Rest ohne Untergrenze 0: negativ heißt, die Kinder messen mehr als der Zähler."""
+        if self.role not in ("rest", "gruppe") or not self.plus or state_of(self.plus[0]) is None:
+            return None
+        return round(sum(state_of(e) or 0.0 for e in self.plus) - sum(state_of(e) or 0.0 for e in self.minus), 1)
 
 
 class Netz:
@@ -257,6 +280,8 @@ class Netz:
                 if n["meter"] in meters:
                     err(f"Zähler {n['meter']} doppelt: {meters[n['meter']]} und {nid}")
                 meters[n["meter"]] = nid
+            if n["limit"] is not None and (not isinstance(n["limit"], (int, float)) or n["limit"] <= 0):
+                err(f"{nid}: Leistungsgrenze {n['limit']!r} ungültig")
             if n["feed_in"] and self.children.get(nid):
                 err(f"{nid}: Einspeisung darf keine Kinder haben")
             if n["parent"] is None and not n["module"]:
@@ -531,6 +556,38 @@ class Netz:
         dup = sorted({k for k in keys if keys.count(k) > 1})
         if dup:
             raise ModelError(f"Erzeugte Sensoren kollidieren: {', '.join(dup)}")
+        return out
+
+    # ── Leistungsgrenzen ─────────────────────────────────────────────────────
+    def node_sources(self, nid: str) -> list[str]:
+        """Zähler, deren Summe die Leistung des Knotens ergibt: eigener oder die nächsten darunter."""
+        n = self.nodes[nid]
+        if n["meter"]:
+            return [n["meter"]]
+        return [self.nodes[c]["meter"] for c in self.nearest_metered(self.children.get(nid, []))
+                if not self.nodes[c]["feed_in"]]
+
+    def limits(self) -> dict[str, dict]:
+        """knoten -> {limit (W), quelle: "knoten"|"sicherung", rating, entities}."""
+        pct = self.settings["alerts"].get("breaker_pct") or 100
+        out = {}
+        for nid, n in self.nodes.items():
+            if n["feed_in"]:
+                continue
+            m = self.modules.get(n["module"]) if n["module"] else None
+            if n["limit"]:
+                lim, src, rating = float(n["limit"]), "knoten", None
+            elif m and m["type"] in ("breaker", "rcbo") and m["rating"] and self.phase(nid) in PHASES:
+                try:
+                    rating = float(m["rating"])
+                except (TypeError, ValueError):
+                    continue
+                lim, src = rating * VOLT * pct / 100, "sicherung"
+            else:
+                continue
+            ents = self.node_sources(nid)
+            if ents:
+                out[nid] = {"limit": round(lim), "quelle": src, "rating": rating, "entities": ents}
         return out
 
     def summary(self) -> dict:
