@@ -99,3 +99,24 @@ async def test_patch_nodes(hass: HomeAssistant, hass_storage, hass_ws_client) ->
                         "add": [{"id": "x", "parent": "f1", "kind": "appliance", "meter": "sensor.lampe"}]})
     res = await ws.receive_json()
     assert res["result"]["saved"] is False and res["result"]["errors"]
+
+
+async def test_shelly_eigenverbrauch(hass: HomeAssistant, hass_storage) -> None:
+    """Eigenverbrauch eines Shelly Plug geht vom Sonstiges des Stromkreises darüber ab."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    shelly = MockConfigEntry(domain="shelly", title="Plug")
+    shelly.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(config_entry_id=shelly.entry_id, identifiers={("shelly", "AA")}, name="Plug")
+    ent_reg = er.async_get(hass)
+    meter = ent_reg.async_get_or_create("sensor", "shelly", "AA-switch:0-power", device_id=dev.id, suggested_object_id="dose")
+    sm = MockConfigEntry(domain="shelly_manager", title="SM")
+    sm.add_to_hass(hass)
+    eigen = ent_reg.async_get_or_create("sensor", "shelly_manager", "AA-self_consumption", device_id=dev.id,
+                                        translation_key="self_consumption", suggested_object_id="plug_eigenverbrauch")
+    assert meter.entity_id == "sensor.dose"
+    hass.states.async_set(eigen.entity_id, "1.5")
+    await _setup(hass, hass_storage)
+    rest = _rest(hass)
+    assert rest.attributes["eigenverbrauch"] == [eigen.entity_id]
+    assert float(rest.state) == 48.5  # 100 − 50 (Dose) − 1,5 (Eigenverbrauch)

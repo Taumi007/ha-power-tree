@@ -64,7 +64,7 @@ class ModelError(Exception):
 def empty() -> dict:
     return {
         "version": 1,
-        "settings": {"prefix": "stromnetz_", "name_prefix": "Stromnetz ", "write_interval": 30,
+        "settings": {"prefix": "stromnetz_", "name_prefix": "Stromnetz ", "write_interval": 30, "self_use": True,
                      "colors": dict(DEFAULT_COLORS), "alerts": dict(DEFAULT_ALERTS)},
         "grid": {"name": "Netzanschluss", "pot": None,
                  "phases": {p: {"id": f"netz_phase_{p.lower()}", "name": f"Hauszuleitung Phase {p}", "meter": None}
@@ -177,9 +177,12 @@ class SensorDef:
 class Netz:
     """Aufgelöstes Netz: Validierung, Vererbung, Adressen und Sensoren."""
 
-    def __init__(self, data: dict, areas: dict | None = None, floors: dict | None = None):
-        """areas: area_id -> {"name", "floor"}; floors: floor_id -> name (beides aus HA)."""
+    def __init__(self, data: dict, areas: dict | None = None, floors: dict | None = None,
+                 self_use: dict[str, list[str]] | None = None):
+        """areas: area_id -> {"name", "floor"}; floors: floor_id -> name (beides aus HA).
+        self_use: Knoten -> ungemessene Eigenverbrauchs-Sensoren (Shellys), die dort Strom ziehen."""
         self.data = normalize(data)
+        self.self_use_raw = self_use or {}
         self.areas = areas or {}
         self.floors = floors or {}
         self.errors: list[str] = []
@@ -432,12 +435,33 @@ class Netz:
         roots = [r for r in self.children.get(GRID, []) if self.phase(r) == phase]
         return self.nearest_metered(roots)
 
-    def _rest_coef(self, meter: str, kids: list[str]) -> dict:
+    def _rest_coef(self, meter: str, kids: list[str], extras: list[str] = ()) -> dict:
         coef = {meter: 1}
         for c in kids:
             e = self.nodes[c]["meter"]
             coef[e] = coef.get(e, 0) + (1 if self.nodes[c]["feed_in"] else -1)
+        for e in extras:
+            coef[e] = coef.get(e, 0) - 1
         return coef
+
+    def self_use(self) -> dict[str, list[str]]:
+        """Gemessene Einheit (Knoten oder Netz-Phase) -> Eigenverbrauchs-Sensoren, die in ihrem Sonstiges stecken."""
+        if not self.settings.get("self_use", True):
+            return {}
+        grid = self.data["grid"]["phases"]
+        meters = {m for n in self.nodes.values() for m in [n["meter"]] if m}
+        out: dict[str, list[str]] = {}
+        for nid, ents in self.self_use_raw.items():
+            if nid not in self.nodes:
+                continue
+            owner = next((k for k in (nid, *self.ancestors(nid)) if self.nodes[k]["meter"] and not self.nodes[k]["feed_in"]), None)
+            if owner is None:
+                g = grid.get(self.phase(nid)) or {}
+                owner = g.get("id") if g.get("meter") else None
+            if owner:
+                # ein Sensor, der zugleich Zähler im Baum ist, zählt dort schon
+                out.setdefault(owner, []).extend(e for e in ents if e not in meters)
+        return {k: sorted(set(v)) for k, v in out.items() if v}
 
     @staticmethod
     def _sum_coef(coefs: list[dict], what: str) -> tuple[list, list]:
@@ -451,18 +475,21 @@ class Netz:
         return [e for e, v in total.items() if v == 1], [e for e, v in total.items() if v == -1]
 
     def metered_units(self) -> list[dict]:
-        """Alle gemessenen Einheiten inkl. Netzphasen: {id, name, meter, kids, area, phase, node}."""
+        """Alle gemessenen Einheiten inkl. Netzphasen: {id, name, meter, kids, extras, area, phase, node}.
+        extras = Eigenverbrauch ungemessener Shellys, der sonst im Sonstiges der Einheit steckt."""
         units = []
+        extras = self.self_use()
         grid = self.data["grid"]
         for p in PHASES:
             g = grid["phases"].get(p) or {}
             if g.get("meter"):
                 units.append({"id": g["id"], "name": g.get("name") or f"Phase {p}", "meter": g["meter"],
-                              "kids": self.grid_children(p), "area": grid.get("pot"), "phase": p, "node": None})
+                              "kids": self.grid_children(p), "extras": extras.get(g["id"], []),
+                              "area": grid.get("pot"), "phase": p, "node": None})
         for nid, n in self.nodes.items():
             if n["meter"] and not n["feed_in"]:
                 units.append({"id": nid, "name": self.display_name(nid), "meter": n["meter"],
-                              "kids": self.nearest_metered(self.children.get(nid, [])),
+                              "kids": self.nearest_metered(self.children.get(nid, [])), "extras": extras.get(nid, []),
                               "area": self.area(nid), "phase": self.phase(nid), "node": nid})
         return units
 
@@ -481,9 +508,9 @@ class Netz:
                     **extra}
 
         for u in units:
-            if not u["kids"]:
+            if not u["kids"] and not u["extras"]:
                 continue
-            consumers = [self.nodes[c]["meter"] for c in u["kids"] if not self.nodes[c]["feed_in"]]
+            consumers = [self.nodes[c]["meter"] for c in u["kids"] if not self.nodes[c]["feed_in"]] + u["extras"]
             dev = None
             if u["node"]:
                 dev = {"kind": "knoten", "key": u["node"], "name": u["name"], "meter": u["meter"],
@@ -491,10 +518,10 @@ class Netz:
             out.append(SensorDef(f"{u['id']}_verbraucher_leistung", f"{np}{u['name']} Verbraucher Leistung",
                                  "verbraucher", consumers, node=u["node"], attrs=meta(u, entity_id=consumers),
                                  device=dev, short="Verbraucher Leistung"))
-            plus, minus = self._sum_coef([self._rest_coef(u["meter"], u["kids"])], u["name"])
+            plus, minus = self._sum_coef([self._rest_coef(u["meter"], u["kids"], u["extras"])], u["name"])
             sid = (self.nodes[u["node"]]["sonstiges_id"] if u["node"] else None) or f"{u['id']}_sonstiges_leistung"
             out.append(SensorDef(sid, f"{np}{u['name']} Sonstiges Leistung", "rest", plus, minus,
-                                 node=u["node"], attrs=meta(u, steckdose=u["meter"]),
+                                 node=u["node"], attrs=meta(u, steckdose=u["meter"], eigenverbrauch=u["extras"] or None),
                                  device=dev, short="Sonstiges Leistung"))
 
         # Ungemessene Knoten mit gemessenen Nachfahren: Summe (für Fluss und Sankey)
@@ -546,9 +573,10 @@ class Netz:
                                  attrs={"gruppe": art, **extra, "plus": plus, "minus": minus},
                                  device=topf, short="Leistung" if topf else None))
             if art == "raum":
-                with_kids = [u for u in us if u["kids"]]
+                # Raum-Summe oben ohne extras (der Eigenverbrauch gehört zum Raum), Sonstiges ohne ihn
+                with_kids = [u for u in us if u["kids"] or u["extras"]]
                 if with_kids:
-                    plus, minus = self._sum_coef([self._rest_coef(u["meter"], u["kids"]) for u in with_kids], name)
+                    plus, minus = self._sum_coef([self._rest_coef(u["meter"], u["kids"], u["extras"]) for u in with_kids], name)
                     out.append(SensorDef(f"{key}_sonstiges_leistung", f"{np}{name} Sonstiges Leistung", "gruppe",
                                          plus, minus, attrs={"gruppe": "raum_sonstiges", **extra},
                                          device=topf, short="Sonstiges Leistung"))

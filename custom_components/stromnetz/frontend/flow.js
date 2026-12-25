@@ -309,6 +309,9 @@ export class FlowView {
           ...items(own),
         ];
         const rests = it.ids.map((x) => net.sensorsOf(x).rest).filter(Boolean);
+        // Eigenverbrauch der Shellys (Shelly Manager): ungemessen, steckt sonst im Sonstiges dieses Zählers
+        const eigen = it.ids.flatMap((x) => net.sensorsOf(x).eigen ?? []);
+        if (eigen.length) it.children.push({ key: `${it.id}:eigen`, type: "eigen", entities: eigen, parent: it.id, children: [] });
         if (rests.length && it.children.length) {
           it.children.push({ key: `${it.id}:rest`, type: "rest", entity: rests[0], entities: rests, parent: it.id, children: [] });
         }
@@ -484,8 +487,8 @@ export class FlowView {
         d, fill: "none", stroke,
         "stroke-width": 2,
         "stroke-linejoin": "round",
-        "stroke-dasharray": child.type === "rest" ? "5 5" : child.loose ? "2 6" : null,
-        opacity: child.type === "rest" || child.loose ? 0.7 : 1,
+        "stroke-dasharray": child.type === "rest" || child.type === "eigen" ? "5 5" : child.loose ? "2 6" : null,
+        opacity: child.type === "rest" || child.type === "eigen" || child.loose ? 0.7 : 1,
       });
       this.edges.append(path);
       this.live.push({ kind: "edge", el: path, get: () => this.itemValue(child) });
@@ -520,6 +523,8 @@ export class FlowView {
       }
       case "rest":
         return it.entities ? sum(it.entities.map((e) => num(hass, e))) : num(hass, it.entity);
+      case "eigen":
+        return sum(it.entities.map((e) => num(hass, e)));
       case "node":
         return it.ids?.length > 1 ? sum(it.ids.map((id) => net.value(id, hass))) : net.value(it.id, hass);
       default:
@@ -572,6 +577,15 @@ export class FlowView {
         h("div", { class: "txt" }, h("div", { class: "title" }, "Nicht verbunden"),
           h("div", { class: "sub" }, "Knoten ohne Einspeisung")), this.badge(it));
       el.addEventListener("dblclick", () => this.toggle("loose"));
+    } else if (it.type === "eigen") {
+      const v = h("span", { class: "val" });
+      this.live.push({ kind: "text", el: v, get: () => this.itemValue(it) });
+      const names = it.entities.map((e) => (this.p.hass?.states[e]?.attributes?.friendly_name ?? e).replace(/ Eigenverbrauch$/, ""));
+      el = h("div", { ...base, class: "card rest-card eigen-card",
+        title: `Geschätzter Eigenverbrauch (Shelly Manager), vom Sonstiges abgezogen:\n${names.join("\n")}` },
+        h("div", { class: "txt" }, h("div", { class: "title" }, "Shelly-Eigenverbrauch"),
+          h("div", { class: "sub" }, `${it.entities.length} ${it.entities.length === 1 ? "Gerät" : "Geräte"} · geschätzt`)), v);
+      el.addEventListener("click", () => this.p.moreInfo(it.entities[0]));
     } else if (it.type === "rest") {
       const v = h("span", { class: "val" });
       const normal = it.gridRest ? "Zuleitung ohne Messung" : "Rest ohne eigenen Zähler";
@@ -637,7 +651,7 @@ export class FlowView {
   // Knopf am rechten Rand: eingeklappt »+n« (Anzahl dahinter), ausgeklappt »−«
   badge(it) {
     const hidden = it.hidden ?? 0;
-    if (!hidden && !it.children.some((c) => c.type !== "rest")) return null;
+    if (!hidden && !it.children.some((c) => c.type !== "rest" && c.type !== "eigen")) return null;
     const b = h("button", {
       class: `kbadge${hidden ? " closed" : ""}`,
       title: hidden ? `${hidden} Knoten eingeklappt – klicken zum Ausklappen` : "Einklappen",

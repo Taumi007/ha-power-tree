@@ -79,6 +79,7 @@ main { flex: 1; min-height: 0; position: relative; }
 .card.switched-off { opacity: .6; }
 .card.over, .card.over.tinted { border: 2px solid var(--error-color, #db4437); padding: 0 11px; }
 .card.over .val { color: var(--error-color, #db4437) !important; }
+.eigen-card { border-style: dotted; }
 .rest-card.negative { border-color: var(--error-color, #db4437); color: var(--error-color, #db4437); background: color-mix(in srgb, transparent 88%, var(--error-color, #db4437) 12%); }
 .rest-card.negative .sub { color: inherit; }
 .card.selected { border: 2px solid var(--sn-accent); background: var(--sn-sel); padding: 0 11px; }

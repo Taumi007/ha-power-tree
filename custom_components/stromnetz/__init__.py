@@ -55,8 +55,11 @@ class Runtime:
     data: dict
 
     def netz(self, hass: HomeAssistant, data: dict | None = None) -> Netz:
+        from .shelly import self_use_map
+
         areas, floors = registries(hass)
-        return Netz(data if data is not None else self.data, areas, floors)
+        data = data if data is not None else self.data
+        return Netz(data, areas, floors, self_use_map(hass, data))
 
 
 type StromnetzConfigEntry = ConfigEntry[Runtime]

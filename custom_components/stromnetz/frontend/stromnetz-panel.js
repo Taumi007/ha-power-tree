@@ -1958,7 +1958,13 @@ class StromnetzPanel extends HTMLElement {
         field("Präfix der entity_ids", s, "prefix", "Ändern legt alle Sensoren neu an (neue entity_ids)."),
         field("Präfix der Namen", s, "name_prefix"),
         field("Schreibintervall (Sekunden)", s, "write_interval",
-          "Höchstens ein neuer Wert je Sensor in diesem Abstand; der letzte Wert kommt immer an. Hält die HA-Datenbank klein. 0 = sofort.")),
+          "Höchstens ein neuer Wert je Sensor in diesem Abstand; der letzte Wert kommt immer an. Hält die HA-Datenbank klein. 0 = sofort."),
+        (() => {
+          const inp = h("input", { type: "checkbox", checked: s.self_use !== false });
+          inp.addEventListener("change", () => { s.self_use = inp.checked; this.changed(); });
+          const n = Object.values(this.desc.sensors ?? {}).reduce((a, x) => a + (x.eigen?.length ?? 0), 0);
+          return h("label", { class: "field check" }, inp, h("span", {}, `Shelly-Eigenverbrauch vom Sonstiges abziehen (Shelly Manager, ${n} Geräte im Baum)`));
+        })()),
       this.alertSettings(),
       h("section", { class: "card-box" }, h("h3", {}, "Bilanz-Töpfe"),
         h("p", { class: "muted" }, "Gruppen ohne eigene HA-Area, z. B. »Klimaanlagen« oder »Nicht erfasst«."),

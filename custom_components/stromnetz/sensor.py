@@ -63,7 +63,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry,
         info = DeviceInfo(identifiers={(DOMAIN, ident)}, name=name, manufacturer="Stromnetz",
                           model="Topf" if d.device["kind"] == "topf" else "Abgang",
                           entry_type=DeviceEntryType.SERVICE if d.device["kind"] == "topf" else None)
-        dev = dev_reg.async_get_or_create(config_entry_id=entry.entry_id, **info)
+        dev = dev_reg.async_get_or_create(config_entry_id=entry.entry_id, **_device_kwargs(info))
         changes = {}
         if dev.name != name:
             changes["name"] = name
@@ -121,6 +121,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry,
 
     if by_source:
         entry.async_on_unload(async_track_state_change_event(hass, list(by_source), changed))
+
+
+def _device_kwargs(info: DeviceInfo) -> dict:
+    """DeviceInfo als Schlüsselwörter für async_get_or_create: neuere HA-Versionen liefern ein Objekt
+    mit as_dict(), ältere ein dict (Entpacken mit ** ist dort veraltet)."""
+    as_dict = getattr(info, "as_dict", None)
+    return dict(as_dict()) if callable(as_dict) else dict(info)
 
 
 def _device_name_area(hass: HomeAssistant, spec: dict, shared: set) -> tuple[str, str | None]:

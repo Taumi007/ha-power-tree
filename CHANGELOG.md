@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0b2 – Shelly-Eigenverbrauch (Beta)
+- Eigenverbrauch der Shellys aus Shelly Manager wird erkannt (Plattform `shelly_manager`, Kennung `self_consumption`) und vom Sonstiges des Stromkreises abgezogen, an dem das Gerät hängt. Die Raum-Summen bleiben gleich, nur das Sonstiges wird kleiner.
+- Im Fluss als eigener Posten »Shelly-Eigenverbrauch« neben Sonstiges; abschaltbar unter Daten → Einstellungen.
+- Geräte werden ohne das veraltete Entpacken von DeviceInfo angelegt (Warnung im HA-Log, ab HA 2027.12 ein Fehler).
+
 ## 0.3.0b1 – Durchgänge, Einklapp-Hinweis, Warnungen und Benachrichtigungen (Beta)
 - Fluss: Knoten ohne Icons, mehr Platz für Text (zweizeilige Namen). Steckdose und Einspeisung stehen als Wort in der Unterzeile.
 - Schalter nicht mehr in der Karte, sondern im Kontextmenü (mit Nachfrage). Ausgeschaltete Geräte sind abgeblendet.

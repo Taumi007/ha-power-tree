@@ -44,11 +44,15 @@ def _describe(hass: HomeAssistant, entry, data: dict) -> dict[str, Any]:
             eid = reg.async_get_entity_id("sensor", DOMAIN, d.key) or f"sensor.{prefix}{d.key}"
             if d.node:
                 sensors.setdefault(d.node, {})[d.role] = eid
+                if d.role == "rest" and d.attrs.get("eigenverbrauch"):
+                    sensors[d.node]["eigen"] = d.attrs["eigenverbrauch"]
             elif d.role == "gruppe" or d.attrs.get("gruppe"):
                 groups.append({"entity_id": eid, "name": d.name, **{k: v for k, v in d.attrs.items()
                                                                        if k in ("gruppe", "raum", "stockwerk", "phase", "kasten")}})
             elif d.key.endswith("_sonstiges_leistung") or d.key.endswith("_verbraucher_leistung"):
                 sensors.setdefault(f"grid:{d.attrs.get('phase')}", {})[d.role] = eid
+                if d.role == "rest" and d.attrs.get("eigenverbrauch"):
+                    sensors[f"grid:{d.attrs.get('phase')}"]["eigen"] = d.attrs["eigenverbrauch"]
     return {"data": netz.data, "addresses": netz.addresses, "errors": netz.errors + ([error] if error else []),
             "warnings": netz.warnings, "sensors": sensors, "groups": groups, "limits": limits,
             "areas": areas, "floors": floors}
@@ -108,6 +112,7 @@ def _structure(data: dict) -> Any:
     skip = {"pos", "collapsed", "notes", "passthrough"}
     return (data.get("settings", {}).get("prefix"), data.get("settings", {}).get("name_prefix"),
             data.get("settings", {}).get("write_interval"), data.get("settings", {}).get("alerts"),
+            data.get("settings", {}).get("self_use"),
             data.get("grid"), data.get("pots"), data.get("cabinets"), data.get("modules"),
             [{k: v for k, v in n.items() if k not in skip} for n in data.get("nodes", [])])
 
