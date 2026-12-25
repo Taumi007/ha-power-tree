@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from functools import partial
 
 from homeassistant.components import persistent_notification as pn
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
@@ -268,12 +269,12 @@ class Monitor:
             hw.timer()
         hw.pending = fault
         if self.health_delay:
-            hw.timer = async_call_later(self.hass, self.health_delay, lambda _now, hw=hw: self._confirm_health(hw))
+            hw.timer = async_call_later(self.hass, self.health_delay, partial(self._confirm_health, hw))
         else:
             self._confirm_health(hw)
 
     @callback
-    def _confirm_health(self, hw: Health) -> None:
+    def _confirm_health(self, hw: Health, _now=None) -> None:
         hw.timer = None
         fault, hw.pending = self._diagnose(hw), None
         if fault and fault != hw.fault:
@@ -336,7 +337,7 @@ class Monitor:
             return
         if over and not w.timer:
             if self.delay:
-                w.timer = async_call_later(self.hass, self.delay, lambda _now, w=w: self._confirm(w))
+                w.timer = async_call_later(self.hass, self.delay, partial(self._confirm, w))
             else:
                 self._raise(w, v)
         elif not over and w.timer:
@@ -344,7 +345,7 @@ class Monitor:
             w.timer = None
 
     @callback
-    def _confirm(self, w: Watch) -> None:
+    def _confirm(self, w: Watch, _now=None) -> None:
         w.timer = None
         v = self._value(w)
         if v is not None and v > w.limit:

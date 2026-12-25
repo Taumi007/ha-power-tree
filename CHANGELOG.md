@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0b10 (Beta)
+- **Fix:** Mit Wartezeit (Standard) kamen weder Zählerprüfung noch Überlast-Meldung je an: Der Timer lief in einem Hintergrund-Thread, HA brach die Meldung ab. Jetzt laufen beide in der Event-Schleife, ein Test deckt die Wartezeit ab.
+
 ## 0.3.0b9 (Beta)
 - Karte nur registrieren, wenn das Frontend geladen ist (Neuladen der Integration in Tests schlug fehl).
 

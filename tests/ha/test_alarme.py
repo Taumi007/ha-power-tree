@@ -200,3 +200,34 @@ async def test_sicherung_ausgeloest(hass: HomeAssistant, hass_storage) -> None:
     await hass.async_block_till_done()
     probs = hass.states.get("sensor.stromnetz_zaehlerpruefung").attributes["probleme"]
     assert [(p["knoten"], p["fehler"]) for p in probs] == [("dose", "offline")]
+
+
+async def test_wartezeit(hass: HomeAssistant, hass_storage) -> None:
+    """Mit Wartezeit: Meldungen kommen nach Ablauf des Timers (in der Event-Schleife, nicht in einem Thread)."""
+    import copy
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    global DATA
+    saved = DATA
+    DATA = copy.deepcopy(saved)
+    DATA["settings"]["alerts"] |= {"health_delay": 1, "delay": 60}
+    try:
+        await _setup(hass, hass_storage)
+    finally:
+        DATA = saved
+    events = async_capture_events(hass, "stromnetz_alarm")
+
+    hass.states.async_set("sensor.f1", "0")
+    hass.states.async_set("sensor.dose", "600")  # über der Grenze von 500 W
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.stromnetz_zaehlerpruefung").state == "0"
+    assert not events
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get("sensor.stromnetz_zaehlerpruefung").state == "1"
+    arten = {e.data["art"] for e in events if e.data["aktiv"]}
+    assert {"zaehler", "ueberlast"} <= arten

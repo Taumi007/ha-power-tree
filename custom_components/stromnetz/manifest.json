@@ -15,6 +15,6 @@
   "iot_class": "calculated",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.3.0b9",
+  "version": "0.3.0b10",
   "issue_tracker": "https://github.com/Taumi007/ha-power-tree/issues"
 }
