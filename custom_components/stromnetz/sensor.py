@@ -192,11 +192,12 @@ class HealthSensor(SensorEntity):
 
     @property
     def native_value(self) -> int:
-        return sum(1 for h in self.monitor.health if h.fault)
+        return len(self.monitor.problems())
 
     @property
     def extra_state_attributes(self) -> dict:
-        return {"probleme": self.monitor.problems(), "geprueft": len(self.monitor.health)}
+        return {"probleme": self.monitor.problems(), "geprueft": sum(1 for h in self.monitor.health if h.meter),
+                "sicherungen": sum(1 for h in self.monitor.health if h.group)}
 
 
 class StromnetzSensor(SensorEntity):

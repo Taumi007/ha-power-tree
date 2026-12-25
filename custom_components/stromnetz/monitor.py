@@ -5,10 +5,12 @@ optional zusätzlich ein notify-Dienst, und immer ein Ereignis »stromnetz_alarm
 Automationen:
 
     event_type: stromnetz_alarm
-    data: {art: ueberlast|negativ|zaehler, aktiv: true|false, knoten, name, adresse, wert, grenze}
+    data: {art: ueberlast|negativ|zaehler|ausgeloest, aktiv: true|false, knoten, name, adresse, wert, grenze}
 
 Zählerprüfung (art »zaehler«, zusätzlich »fehler«: offline|null, »zaehler«: entity_id): ein Zähler ist
 länger als die Wartezeit nicht erreichbar, oder er zeigt 0 W, während die Zähler darunter messen.
+Sicherung ausgelöst (art »ausgeloest«): alle Geräte draußen im Stromkreis hinter einer Sicherung
+(mindestens zwei) sind gleichzeitig offline. Zähler darunter erscheinen dann nicht noch einzeln.
 Alle offenen Fälle stehen in einer gemeinsamen Benachrichtigung und im Sensor »Zählerprüfung«.
 """
 
@@ -19,6 +21,7 @@ from dataclasses import dataclass, field
 
 from homeassistant.components import persistent_notification as pn
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
@@ -52,7 +55,9 @@ class Health:
     name: str
     address: str
     kids: list[str]               # Zähler direkt darunter (ohne Einspeisung)
-    fault: str | None = None      # offline | null (bestätigt)
+    group: list[str] = field(default_factory=list)   # Sicherung: Entitäten der Geräte dahinter
+    above: set[str] = field(default_factory=set)     # Knoten darüber (Meldungen unter ausgelöster Sicherung bündeln)
+    fault: str | None = None      # offline | null | ausgeloest (bestätigt)
     since: str | None = None
     below: float = 0.0
     pending: str | None = None
@@ -60,7 +65,8 @@ class Health:
 
 
 OFFLINE = ("unavailable", "unknown")
-FAULT_TEXT = {"offline": "nicht erreichbar", "null": "zeigt 0 W, darunter wird gemessen"}
+FAULT_TEXT = {"offline": "nicht erreichbar", "null": "zeigt 0 W, darunter wird gemessen",
+              "ausgeloest": "vermutlich ausgelöst, alle Geräte dahinter sind offline"}
 
 
 class Monitor:
@@ -97,8 +103,9 @@ class Monitor:
             self.health = self._health_watches(netz)
         self.health_by_entity: dict[str, list[Health]] = {}
         for hw in self.health:
-            for e in (hw.meter, *hw.kids):
-                self.health_by_entity.setdefault(e, []).append(hw)
+            for e in (hw.meter, *hw.kids, *hw.group):
+                if e:
+                    self.health_by_entity.setdefault(e, []).append(hw)
         self.health_listeners: list[CALLBACK_TYPE] = []
         self._notified: set[str] = set()
 
@@ -116,13 +123,50 @@ class Monitor:
             if n["meter"] and n["meter"] not in seen:
                 seen.add(n["meter"])
                 out.append(Health(n["meter"], nid, netz.display_name(nid), netz.addresses.get(nid, ""),
-                                  [] if n["feed_in"] else meters(netz.nearest_metered(netz.children.get(nid, [])))))
+                                  [] if n["feed_in"] else meters(netz.nearest_metered(netz.children.get(nid, []))),
+                                  above=set(netz.ancestors(nid))))
+        out.extend(Monitor._breaker_watches(netz))
         return out
 
+    @staticmethod
+    def _breaker_watches(netz: Netz) -> list[Health]:
+        """Sicherung ausgelöst: alle Geräte hinter einer Sicherung sind gleichzeitig offline.
+
+        Gezählt werden nur Geräte draußen im Stromkreis (Knoten ohne Hutschienen-Modul): Sie hängen
+        sicher an dieser Sicherung. Mindestens zwei verschiedene Geräte, sonst ist es eher ein
+        einzelnes WLAN-Problem."""
+        out = []
+        for nid, n in netz.nodes.items():
+            m = netz.modules.get(n["module"]) if n["module"] else None
+            if not (n["kind"] == "breaker" or (m and m["type"] in ("breaker", "rcbo"))):
+                continue
+            ents, stack = [], list(netz.children.get(nid, []))
+            while stack:
+                c = stack.pop()
+                cn = netz.nodes[c]
+                if not cn["module"] and not cn["feed_in"]:
+                    ents += [e for e in (cn["meter"], cn["switch"]) if e]
+                stack.extend(netz.children.get(c, []))
+            if ents:
+                out.append(Health("", nid, netz.display_name(nid), netz.addresses.get(nid, ""), [],
+                                  group=sorted(set(ents)), above=set(netz.ancestors(nid))))
+        return out
+
+    def _devices(self, entities: list[str]) -> int:
+        reg = er.async_get(self.hass)
+        return len({(reg.async_get(e).device_id if reg.async_get(e) else None) or e for e in entities})
+
+    def _visible(self) -> list[Health]:
+        """Offene Fälle; was unter einer ausgelösten Sicherung liegt, steckt in deren Meldung."""
+        tripped = {h.node for h in self.health if h.fault == "ausgeloest"}
+        return [h for h in self.health if h.fault and not (h.above & tripped)]
+
     def problems(self) -> list[dict]:
-        return [{"zaehler": h.meter, "knoten": h.node, "name": h.name, "adresse": h.address, "fehler": h.fault,
-                 "text": FAULT_TEXT[h.fault], "seit": h.since, **({"darunter": round(h.below)} if h.fault == "null" else {})}
-                for h in self.health if h.fault]
+        return [{"zaehler": h.meter or None, "knoten": h.node, "name": h.name, "adresse": h.address, "fehler": h.fault,
+                 "text": FAULT_TEXT[h.fault], "seit": h.since,
+                 **({"darunter": round(h.below)} if h.fault == "null" else {}),
+                 **({"geraete": len(h.group)} if h.fault == "ausgeloest" else {})}
+                for h in self._visible()]
 
     @callback
     def start(self) -> None:
@@ -186,7 +230,15 @@ class Monitor:
             self._check_health(hw)
 
     # ── Zählerprüfung ──────────────────────────────────────────────────────
+    def _offline(self, entity_id: str) -> bool:
+        st = self.hass.states.get(entity_id)
+        return st is None or st.state in OFFLINE
+
     def _diagnose(self, hw: Health) -> str | None:
+        if hw.group:
+            if all(self._offline(e) for e in hw.group) and self._devices(hw.group) >= 2:
+                return "ausgeloest"
+            return None
         st = self.hass.states.get(hw.meter)
         if st is None or st.state in OFFLINE:
             return "offline"
@@ -242,30 +294,32 @@ class Monitor:
 
     @callback
     def _health_event(self, hw: Health, fault: str, active: bool) -> None:
-        v = self._num(hw.meter)
-        self.hass.bus.async_fire(EVENT, {"art": "zaehler", "fehler": fault, "aktiv": active, "knoten": hw.node,
-                                         "zaehler": hw.meter, "name": hw.name, "adresse": hw.address,
+        v = self._num(hw.meter) if hw.meter else None
+        self.hass.bus.async_fire(EVENT, {"art": "ausgeloest" if fault == "ausgeloest" else "zaehler", "fehler": fault,
+                                         "aktiv": active, "knoten": hw.node, "zaehler": hw.meter or None, "name": hw.name, "adresse": hw.address,
                                          "wert": round(v, 1) if v is not None else None,
                                          "grenze": round(hw.below, 1) if fault == "null" else None})
 
     @callback
     def _health_notification(self) -> None:
-        bad = [h for h in self.health if h.fault]
+        bad = self._visible()
         nid = f"{DOMAIN}_zaehler"
         if not bad:
             if self._notified:
                 pn.async_dismiss(self.hass, nid)
             self._notified = set()
             return
-        lines = [f"- **{f'{h.address} {h.name}'.strip()}** ({h.meter}): {FAULT_TEXT[h.fault]}"
+        lines = [f"- **{f'{h.address} {h.name}'.strip()}**{f' ({h.meter})' if h.meter else ''}: {FAULT_TEXT[h.fault]}"
                  + (f" ({h.below:.0f} W)" if h.fault == "null" else "") for h in bad]
-        title = f"Zählerprüfung: {len(bad)} Zähler auffällig"
+        trips = sum(1 for h in bad if h.fault == "ausgeloest")
+        title = (f"Sicherung ausgelöst? {', '.join(h.address or h.name for h in bad if h.fault == 'ausgeloest')}"
+                 if trips else f"Zählerprüfung: {len(bad)} Zähler auffällig")
         pn.async_create(self.hass, "\n".join(lines), title=title, notification_id=nid)
-        keys = {f"{h.meter}:{h.fault}" for h in bad}
+        keys = {f"{h.meter or h.node}:{h.fault}" for h in bad}
         new = keys - self._notified
         self._notified = keys
         if new and self.notify and self.hass.services.has_service("notify", self.notify):
-            fresh = [h for h in bad if f"{h.meter}:{h.fault}" in new]
+            fresh = [h for h in bad if f"{h.meter or h.node}:{h.fault}" in new]
             msg = "; ".join(f"{f'{h.address} {h.name}'.strip()}: {FAULT_TEXT[h.fault]}" for h in fresh)
             self.hass.async_create_task(self.hass.services.async_call(
                 "notify", self.notify, {"title": "Stromnetz Zählerprüfung", "message": msg}))

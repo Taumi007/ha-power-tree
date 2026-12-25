@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0b6 – Sicherung ausgelöst (Beta)
+- Sind alle Geräte draußen im Stromkreis hinter einer Sicherung (mindestens zwei) gleichzeitig offline, meldet die Zählerprüfung »Sicherung vermutlich ausgelöst«. Die Zähler darunter erscheinen dann nicht noch einzeln.
+- Ereignis `stromnetz_alarm` mit `art: ausgeloest`; im Fluss ist die Sicherung gelb markiert.
+
 ## 0.3.0b5 – Zählerprüfung (Beta)
 - Jeder Zähler im Baum wird überwacht: **nicht erreichbar** (unavailable/unknown) oder **zeigt 0 W, obwohl die Zähler darunter messen** (z. B. ein ausgefallener Shelly vor einem Unterverteiler).
 - Der Fehler muss eine Wartezeit lang anstehen (Standard 15 min). Alle Fälle landen in einer gemeinsamen HA-Benachrichtigung, neue Fälle optional über den notify-Dienst.

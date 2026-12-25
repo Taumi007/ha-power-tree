@@ -170,3 +170,33 @@ async def test_zaehlerpruefung(hass: HomeAssistant, hass_storage) -> None:
     await hass.async_block_till_done()
     assert hass.states.get("sensor.stromnetz_zaehlerpruefung").state == "0"
     assert any(e.data["art"] == "zaehler" and e.data["zaehler"] == "sensor.dose" and not e.data["aktiv"] for e in events)
+
+
+async def test_sicherung_ausgeloest(hass: HomeAssistant, hass_storage) -> None:
+    """Alle Geräte hinter F1 offline → eine Meldung »ausgelöst«, die Zähler darunter nicht einzeln."""
+    import copy
+
+    global DATA
+    saved = DATA
+    DATA = copy.deepcopy(saved)
+    DATA["settings"]["alerts"]["health_delay"] = 0
+    DATA["nodes"].append({"id": "lampe", "parent": "f1", "kind": "appliance", "switch": "switch.lampe"})
+    hass.states.async_set("switch.lampe", "on")
+    try:
+        await _setup(hass, hass_storage)
+    finally:
+        DATA = saved
+    events = async_capture_events(hass, "stromnetz_alarm")
+    assert hass.states.get("sensor.stromnetz_zaehlerpruefung").attributes["sicherungen"] == 1
+
+    hass.states.async_set("sensor.dose", "unavailable")
+    hass.states.async_set("switch.lampe", "unavailable")
+    await hass.async_block_till_done()
+    probs = hass.states.get("sensor.stromnetz_zaehlerpruefung").attributes["probleme"]
+    assert [(p["knoten"], p["fehler"]) for p in probs] == [("f1", "ausgeloest")]
+    assert any(e.data["art"] == "ausgeloest" and e.data["aktiv"] for e in events)
+
+    hass.states.async_set("switch.lampe", "on")
+    await hass.async_block_till_done()
+    probs = hass.states.get("sensor.stromnetz_zaehlerpruefung").attributes["probleme"]
+    assert [(p["knoten"], p["fehler"]) for p in probs] == [("dose", "offline")]

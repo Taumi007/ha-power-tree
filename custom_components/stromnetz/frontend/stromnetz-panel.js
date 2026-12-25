@@ -1878,8 +1878,8 @@ class StromnetzPanel extends HTMLElement {
               if (!p.knoten) return this.moreInfo(p.zaehler);
               this.tab = "flow"; this.selection = { type: "node", id: p.knoten }; this.render(); this.flow.focus(p.knoten);
             } },
-          h("span", { class: "bname" }, `${p.adresse} ${p.name} – Zähler ${p.text}`.trim()),
-          h("span", { class: "bval" }, p.fehler === "null" ? `0 W / ${fmtW(p.darunter)}` : "offline"))));
+          h("span", { class: "bname" }, `${p.adresse} ${p.name} – ${p.zaehler ? "Zähler " : ""}${p.text}`.trim()),
+          h("span", { class: "bval" }, p.fehler === "null" ? `0 W / ${fmtW(p.darunter)}` : p.fehler === "ausgeloest" ? "ausgelöst?" : "offline"))));
           const neg = rests.map((r) => ({ ...r, d: parseFloat(this.hass?.states[r.entity]?.attributes?.fehlbetrag) || 0 })).filter((r) => r.d > 0)
             .sort((a, b) => b.d - a.d);
           negBox.replaceChildren(...neg.map((r) => h("button", { class: "brow neg", title: "Klick: im Fluss zeigen",

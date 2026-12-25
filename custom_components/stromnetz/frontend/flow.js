@@ -627,13 +627,14 @@ export class FlowView {
       // Schalter: Zustand nur anzeigen (aus = abgeblendet), Schalten über das Kontextmenü.
       // Zählerprüfung: auffälliger Zähler → Rahmen gelb, Fehler im Untertitel
       const meters = new Set(it.ids.map((x) => net.meterOf(x)).filter(Boolean));
-      if ((n.switch && !merged) || meters.size) this.live.push({ kind: "custom", update: () => {
+      const baseTitle = el.title;
+      this.live.push({ kind: "custom", update: () => {
         const st = n.switch && !merged ? this.p.hass?.states[n.switch]?.state : null;
         el.classList.toggle("switched-off", st === "off");
-        const fault = this.p.meterProblems().find((p) => meters.has(p.zaehler));
+        const fault = this.p.meterProblems().find((p) => meters.has(p.zaehler) || (p.fehler === "ausgeloest" && it.ids.includes(p.knoten)));
         el.classList.toggle("faulty", !!fault);
-        el.title = fault ? `Zähler ${fault.zaehler} ${fault.text}` : el.title;
-        sub.textContent = fault ? [addr, fault.fehler === "null" ? "Zähler zeigt 0 W" : "Zähler offline"].filter(Boolean).join(" · ")
+        el.title = fault ? (fault.zaehler ? `Zähler ${fault.zaehler} ${fault.text}` : `Sicherung ${fault.text} (${fault.geraete} Entitäten)`) : baseTitle;
+        sub.textContent = fault ? [addr, { null: "Zähler zeigt 0 W", ausgeloest: "ausgelöst?" }[fault.fehler] ?? "Zähler offline"].filter(Boolean).join(" · ")
           : [...subParts, st === "off" ? "ausgeschaltet" : null].filter(Boolean).join(" · ");
         sub.classList.toggle("fault-text", !!fault);
       } });
