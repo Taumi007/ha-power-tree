@@ -120,3 +120,14 @@ async def test_shelly_eigenverbrauch(hass: HomeAssistant, hass_storage) -> None:
     rest = _rest(hass)
     assert rest.attributes["eigenverbrauch"] == [eigen.entity_id]
     assert float(rest.state) == 48.5  # 100 − 50 (Dose) − 1,5 (Eigenverbrauch)
+    # Shelly Manager benennt den Sensor um: PowerTree lädt neu und nimmt den neuen Namen
+    from datetime import timedelta
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    ent_reg.async_update_entity(eigen.entity_id, new_entity_id="sensor.plug_neu_eigenverbrauch")
+    hass.states.async_set("sensor.plug_neu_eigenverbrauch", "2")
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=20))
+    await hass.async_block_till_done()
+    assert _rest(hass).attributes["eigenverbrauch"] == ["sensor.plug_neu_eigenverbrauch"]

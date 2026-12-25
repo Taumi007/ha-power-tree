@@ -12,7 +12,9 @@ from aiohttp import web
 from homeassistant.components.http import KEY_HASS, HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import floor_registry as fr
@@ -88,7 +90,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry) ->
 
     await _register_panel(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _watch_registry(hass, entry)
     return True
+
+
+def _watch_registry(hass: HomeAssistant, entry: StromnetzConfigEntry) -> None:
+    """Neue, entfernte oder umbenannte Eigenverbrauchs-Sensoren (Shelly Manager) laden die Sensoren neu."""
+    from .shelly import SELF_USE_PLATFORM
+
+    @callback
+    def _reload() -> None:
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    reload = Debouncer(hass, _LOGGER, cooldown=15, immediate=False, function=_reload)
+    entry.async_on_unload(reload.async_shutdown)
+
+    @callback
+    def changed(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        d = event.data
+        if d["action"] == "update" and not ({"entity_id", "device_id", "disabled_by"} & set(d.get("changes", {}))):
+            return
+        ent = er.async_get(hass).async_get(d["entity_id"])
+        # beim Entfernen ist der Eintrag weg; dann am Namen erkennen
+        if (ent.platform == SELF_USE_PLATFORM) if ent else "eigenverbrauch" in d["entity_id"]:
+            reload.async_schedule_call()
+
+    entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, changed))
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: StromnetzConfigEntry) -> bool:

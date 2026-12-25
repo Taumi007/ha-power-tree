@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0b3 (Beta)
+- Neue, entfernte oder umbenannte Eigenverbrauchs-Sensoren von Shelly Manager werden automatisch übernommen (die Sensoren laden nach 15 s neu). Bisher blieben nach einer Umbenennung die alten entity_ids hängen.
+
 ## 0.3.0b2 – Shelly-Eigenverbrauch (Beta)
 - Eigenverbrauch der Shellys aus Shelly Manager wird erkannt (Plattform `shelly_manager`, Kennung `self_consumption`) und vom Sonstiges des Stromkreises abgezogen, an dem das Gerät hängt. Die Raum-Summen bleiben gleich, nur das Sonstiges wird kleiner.
 - Im Fluss als eigener Posten »Shelly-Eigenverbrauch« neben Sonstiges; abschaltbar unter Daten → Einstellungen.
