@@ -19,6 +19,9 @@ Home-Assistant-Integration, mit der sich die Elektroinstallation eines Hauses do
 ## Durchgänge
 Manche Geräte sind kein eigener Abzweig, die Leitung geht nur hindurch: FI-Schutzschalter, Zwischenzähler ohne eigenen Zähler in HA, die Nachzählersicherung vor weiteren Hutschienengeräten. Der Fluss blendet sie standardmäßig aus („Durchgänge: Aus“), ihre Abgänge hängen dann direkt am Knoten darüber. Je Knoten lässt sich das im Kontextmenü oder in den Eigenschaften ändern (automatisch, immer ausblenden, immer zeigen).
 
+## Analyse
+Der Tab „Analyse“ wertet die Stundenwerte der HA-Langzeitstatistik aus (24 h, 7 oder 30 Tage): Verbrauch und Kosten je Raum und Gerät, Grundlast (Median der nächtlichen Tiefstwerte zwischen 0 und 5 Uhr), Stromfresser, wo ein zusätzlicher Zwischenstecker das größte Sonstiges aufklärt, Auslastung der Sicherungen und Schieflast der Phasen. Den Strompreis stellt man unter Daten → Einstellungen ein.
+
 ## Warnungen und Benachrichtigungen
 - **Sonstiges negativ:** Messen die Geräte unter einem Zähler zusammen mehr als der Zähler selbst, bleibt der Sonstiges-Sensor bei 0 W und bekommt das Attribut `fehlbetrag` (W). Fluss, Bilanz („Prüfung“) und Daten zeigen das rot an. Kleine Fehlbeträge unter der Toleranz (Standard 10 W) gelten als Messungenauigkeit.
 - **Überlast:** Jede Sicherung mit Nennstrom hat eine Grenze von Nennstrom × 230 V (Prozent einstellbar), jeder Knoten kann eine eigene Leistungsgrenze bekommen, z. B. eine Steckdose oder ein Gerät mit begrenzter Leistung. Bleibt die Leistung länger als die Mindestdauer darüber, erscheint eine HA-Benachrichtigung, optional zusätzlich über einen `notify`-Dienst. Sie verschwindet von selbst, wenn die Leistung wieder unter 90 % der Grenze fällt.
@@ -28,7 +31,7 @@ Manche Geräte sind kein eigener Abzweig, die Leitung geht nur hindurch: FI-Schu
 - Einstellungen unter Daten → Einstellungen → Benachrichtigungen.
 
 ## WebSocket-API
-- `stromnetz/get`, `stromnetz/validate`, `stromnetz/save` (ganzes Netz), `stromnetz/export_yaml`, `stromnetz/shelly`.
+- `stromnetz/get`, `stromnetz/validate`, `stromnetz/save` (ganzes Netz), `stromnetz/export_yaml`, `stromnetz/shelly`, `stromnetz/analyse` (`days` 1–31).
 - `stromnetz/patch_nodes` ändert einzelne Knoten, ohne das ganze Netz zu senden: `add` (Liste neuer Knoten), `update` (`{id: {feld: wert}}`, Umhängen über `parent`), `remove` (Liste von IDs; Kinder rücken zum Elternknoten auf). Antwortet standardmäßig nur mit `saved`, `errors` und `warnings`.
 
 ## Adressen

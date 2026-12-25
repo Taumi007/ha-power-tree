@@ -66,7 +66,7 @@ class ModelError(Exception):
 def empty() -> dict:
     return {
         "version": 1,
-        "settings": {"prefix": "stromnetz_", "name_prefix": "Stromnetz ", "write_interval": 30, "self_use": True,
+        "settings": {"prefix": "stromnetz_", "name_prefix": "Stromnetz ", "write_interval": 30, "self_use": True, "price": 0.30,
                      "colors": dict(DEFAULT_COLORS), "alerts": dict(DEFAULT_ALERTS)},
         "grid": {"name": "Netzanschluss", "pot": None,
                  "phases": {p: {"id": f"netz_phase_{p.lower()}", "name": f"Hauszuleitung Phase {p}", "meter": None}

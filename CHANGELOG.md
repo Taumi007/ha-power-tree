@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0b7 – Analyse (Beta)
+- Neuer Tab **Analyse** aus den Stundenwerten der HA-Statistik (24 h, 7 oder 30 Tage):
+  - Verbrauch und Kosten, aufs Jahr hochgerechnet; Grundlast des Hauses; Anteil Sonstiges.
+  - **Räume:** Energie, Kosten, Mittel, Grundlast, Anteil Sonstiges.
+  - **Stromfresser:** Geräte und Sonstiges nach Energie, Kosten je Jahr.
+  - **Grundlast:** was auch nachts läuft (Median der Tiefstwerte 0–5 Uhr) und was es im Jahr kostet.
+  - **Wo ein Zwischenstecker am meisten bringt:** größtes Sonstiges mit den ungemessenen Abgängen darunter.
+  - **Auslastung der Sicherungen:** Spitze im Zeitraum gegen Nennstrom × 230 V.
+  - **Phasen:** Energie, Mittel, Spitze, Schieflast.
+- Strompreis unter Daten → Einstellungen (Standard 0,30 €/kWh).
+- WebSocket `stromnetz/analyse` (`days`: 1–31).
+
 ## 0.3.0b6 – Sicherung ausgelöst (Beta)
 - Sind alle Geräte draußen im Stromkreis hinter einer Sicherung (mindestens zwei) gleichzeitig offline, meldet die Zählerprüfung »Sicherung vermutlich ausgelöst«. Die Zähler darunter erscheinen dann nicht noch einzeln.
 - Ereignis `stromnetz_alarm` mit `art: ausgeloest`; im Fluss ist die Sicherung gelb markiert.

@@ -1,4 +1,5 @@
 // Stromnetz-Panel: Fluss, Schaltschrank, Bilanz, Daten
+import { AnalyseView } from "./analyse.js";
 import { CabinetView } from "./cabinet.js";
 import { Editor } from "./editor.js";
 import { FlowView } from "./flow.js";
@@ -9,7 +10,7 @@ import { roomSankey } from "./sankey.js";
 import { LABEL_DEFAULTS, labelPlan, printLabelSheets } from "./print.js";
 import { GRID, KIND_LABEL, MDI, PHASES, PHASE_LABEL, clone, debounce, fireMoreInfo, fmtW, h, icon, newId, num, slug } from "./util.js";
 
-const TABS = [["flow", "Fluss"], ["cabinet", "Schaltschrank"], ["balance", "Bilanz"], ["data", "Daten"]];
+const TABS = [["flow", "Fluss"], ["cabinet", "Schaltschrank"], ["balance", "Bilanz"], ["analyse", "Analyse"], ["data", "Daten"]];
 const LABEL_PREFIX = { breaker: "F", rcbo: "F", rcd: "FI", relay: "K", meter: "P", other: "Z" };
 
 class StromnetzPanel extends HTMLElement {
@@ -290,6 +291,7 @@ class StromnetzPanel extends HTMLElement {
       this.cabinetView.render();
       body.append(this.cabinetView.el);
     } else if (this.tab === "balance") body.append(this.balanceView());
+    else if (this.tab === "analyse") body.append((this.analyse ??= new AnalyseView(this)).render());
     else body.append(this.dataView());
     this.editor.render(this.validSelection());
     body.append(this.editor.el);
@@ -1975,6 +1977,7 @@ class StromnetzPanel extends HTMLElement {
       h("section", { class: "card-box" }, h("h3", {}, "Sensoren"),
         field("Präfix der entity_ids", s, "prefix", "Ändern legt alle Sensoren neu an (neue entity_ids)."),
         field("Präfix der Namen", s, "name_prefix"),
+        field("Strompreis (€/kWh)", s, "price", "Für Kosten in der Analyse, z. B. 0,30."),
         field("Schreibintervall (Sekunden)", s, "write_interval",
           "Höchstens ein neuer Wert je Sensor in diesem Abstand; der letzte Wert kommt immer an. Hält die HA-Datenbank klein. 0 = sofort."),
         (() => {

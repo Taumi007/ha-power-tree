@@ -185,6 +185,31 @@ def ws_shelly(hass: HomeAssistant, connection, msg) -> None:
 
 
 @callback
+@websocket_api.websocket_command({vol.Required("type"): "stromnetz/analyse", vol.Optional("days", default=7): vol.All(int, vol.Range(min=1, max=31))})
+@websocket_api.async_response
+async def ws_analyse(hass: HomeAssistant, connection, msg) -> None:
+    """Energie, Mittel, Spitze und Grundlast aller Zähler und Stromnetz-Sensoren aus der Statistik."""
+    from .analyse import analyse
+
+    entry = _entry(hass)
+    if entry is None:
+        connection.send_error(msg["id"], "not_loaded", "Stromnetz ist nicht eingerichtet")
+        return
+    if "recorder" not in hass.config.components:
+        connection.send_error(msg["id"], "no_recorder", "Die Auswertung braucht den Recorder")
+        return
+    desc = _describe(hass, entry, entry.runtime_data.data)
+    data = desc["data"]
+    ents = {n["meter"] for n in data["nodes"] if n.get("meter")}
+    ents |= {g["meter"] for g in data["grid"]["phases"].values() if g.get("meter")}
+    for m in data["modules"]:
+        ents |= {x for x in (m.get("meters") or []) if x}
+    for roles in desc["sensors"].values():
+        ents |= {v for k, v in roles.items() if isinstance(v, str)}
+    ents |= {g["entity_id"] for g in desc["groups"]}
+    connection.send_result(msg["id"], await analyse(hass, ents, msg["days"]))
+
+
 def async_register_commands(hass: HomeAssistant) -> None:
-    for cmd in (ws_get, ws_validate, ws_save, ws_patch_nodes, ws_export, ws_shelly):
+    for cmd in (ws_get, ws_validate, ws_save, ws_patch_nodes, ws_export, ws_shelly, ws_analyse):
         websocket_api.async_register_command(hass, cmd)
