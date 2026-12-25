@@ -140,6 +140,8 @@ async def _register_panel(hass: HomeAssistant) -> None:
         flags["version"] = await hass.async_add_executor_job(newest)
         flags["base"] = f"{STATIC_URL}/{flags['version']}"
         hass.http.register_view(FrontendView)
+        # Lovelace-Karte »custom:stromnetz-card« auf allen Seiten laden (keine Ressource nötig)
+        frontend.add_extra_js_url(hass, f"{flags['base']}/card.js")
         flags["static"] = True
     if PANEL_URL in hass.data.get(frontend.DATA_PANELS, {}):
         return

@@ -97,6 +97,12 @@ main { flex: 1; min-height: 0; position: relative; }
 .group-card { background: var(--sn-raised); }
 .group-card.loose { border-style: dashed; }
 .rest-card { background: transparent; border-style: dashed; color: var(--sn-sub); }
+.timebar { position: absolute; left: 50%; transform: translateX(-50%); top: 12px; z-index: 5; display: flex; gap: 6px; align-items: center;
+  background: var(--sn-card); border: 1px solid var(--warning-color, #e6a23c); border-radius: 12px; padding: 6px 10px; box-shadow: 0 4px 16px rgba(0,0,0,.35); max-width: calc(100% - 24px); flex-wrap: nowrap; white-space: nowrap; }
+.timebar input[type=range] { width: min(260px, 22vw); accent-color: var(--warning-color, #e6a23c); }
+.timebar .tb-label { min-width: 150px; color: var(--warning-color, #e6a23c); }
+.timebar .chip.primary { background: var(--warning-color, #e6a23c); color: #000; border-color: transparent; }
+@media (max-width: 700px) { .timebar { top: 6px; gap: 4px; padding: 6px; flex-wrap: wrap; justify-content: center; } .timebar .chip { padding: 0 8px; } .timebar input[type=range] { width: 100%; order: 10; } }
 .flow-controls { position: absolute; left: 16px; bottom: 16px; display: flex; gap: 6px; align-items: center; }
 .flow-controls .icon-btn { background: var(--sn-card); border: 1px solid var(--sn-div); border-radius: 8px; }
 

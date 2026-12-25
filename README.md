@@ -22,6 +22,21 @@ Manche Geräte sind kein eigener Abzweig, die Leitung geht nur hindurch: FI-Schu
 ## Analyse
 Der Tab „Analyse“ wertet die Stundenwerte der HA-Langzeitstatistik aus (24 h, 7 oder 30 Tage): Verbrauch und Kosten je Raum und Gerät, Grundlast (Median der nächtlichen Tiefstwerte zwischen 0 und 5 Uhr), Stromfresser, wo ein zusätzlicher Zwischenstecker das größte Sonstiges aufklärt, Auslastung der Sicherungen und Schieflast der Phasen. Den Strompreis stellt man unter Daten → Einstellungen ein.
 
+## Verlauf
+Im Fluss öffnet „Verlauf“ eine Zeitleiste über die letzten 7 Tage. Fluss, Bilanz und Editor zeigen dann die Werte zu diesem Zeitpunkt aus dem Recorder, „Abspielen“ läuft in 15-Minuten-Schritten durch, „Live“ kehrt zurück.
+
+## Lovelace-Karte
+Die Integration bringt die Karte `custom:stromnetz-card` mit (keine Ressource nötig):
+
+```yaml
+type: custom:stromnetz-card
+node: sicherung_kuche   # optional, ohne = ganzes Haus
+title: Küche            # optional
+max_items: 8            # optional
+```
+
+Sie zeigt die Leistung des Knotens und seiner Abgänge mit Balken, Sonstiges und Shelly-Eigenverbrauch. Ein Klick auf einen Abgang mit Unterknoten öffnet diesen, sonst den Verlauf des Zählers.
+
 ## Warnungen und Benachrichtigungen
 - **Sonstiges negativ:** Messen die Geräte unter einem Zähler zusammen mehr als der Zähler selbst, bleibt der Sonstiges-Sensor bei 0 W und bekommt das Attribut `fehlbetrag` (W). Fluss, Bilanz („Prüfung“) und Daten zeigen das rot an. Kleine Fehlbeträge unter der Toleranz (Standard 10 W) gelten als Messungenauigkeit.
 - **Überlast:** Jede Sicherung mit Nennstrom hat eine Grenze von Nennstrom × 230 V (Prozent einstellbar), jeder Knoten kann eine eigene Leistungsgrenze bekommen, z. B. eine Steckdose oder ein Gerät mit begrenzter Leistung. Bleibt die Leistung länger als die Mindestdauer darüber, erscheint eine HA-Benachrichtigung, optional zusätzlich über einen `notify`-Dienst. Sie verschwindet von selbst, wenn die Leistung wieder unter 90 % der Grenze fällt.

@@ -1,0 +1,16 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Stromnetz-Karte</title>
+<style>body { background: #111; color: #e1e1e1; font-family: system-ui; --primary-color: #5b8fb0; --secondary-text-color: #9aa; --divider-color: #333; --warning-color: #e6a23c; --error-color: #db4437; }
+ha-card { display: block; background: #1c1c1c; border-radius: 12px; } .grid { display: grid; grid-template-columns: repeat(2, 380px); gap: 16px; padding: 16px; }</style></head>
+<body><div class="grid" id="g"></div>
+<script type="module">
+  const q = new URLSearchParams(location.search);
+  const [desc, states] = await Promise.all([fetch(q.get("desc") ?? "desc.json").then((r) => r.json()), fetch(q.get("states") ?? "states.json").then((r) => r.json())]);
+  const hass = { states, callWS: async (m) => structuredClone(desc) };
+  await import("../../custom_components/stromnetz/frontend/card.js");
+  for (const cfg of JSON.parse(q.get("cards") ?? '[{"title":"Haus"}]')) {
+    const c = document.createElement("stromnetz-card");
+    c.setConfig(cfg); c.hass = hass; document.getElementById("g").append(c);
+  }
+  window.cards = [...document.querySelectorAll("stromnetz-card")];
+</script></body></html>

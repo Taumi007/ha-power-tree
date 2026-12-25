@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0b8 – Verlauf und Lovelace-Karte (Beta)
+- **Verlauf im Fluss:** Knopf »Verlauf« öffnet eine Zeitleiste (letzte 7 Tage, 5-Minuten-Schritte, ±1 h, Abspielen). Fluss, Bilanz und Editor zeigen die Werte von damals aus dem Recorder; »Live« kehrt zurück.
+- **Lovelace-Karte** `custom:stromnetz-card`: Leistung eines Knotens (oder des ganzen Hauses) und seiner Abgänge mit Balken, Sonstiges und Shelly-Eigenverbrauch, zum Durchklicken; zeigt Meldungen der Zählerprüfung. Wird von der Integration selbst geladen, mit Editor (Titel, Startknoten, Zeilen).
+
 ## 0.3.0b7 – Analyse (Beta)
 - Neuer Tab **Analyse** aus den Stundenwerten der HA-Statistik (24 h, 7 oder 30 Tage):
   - Verbrauch und Kosten, aufs Jahr hochgerechnet; Grundlast des Hauses; Anteil Sonstiges.

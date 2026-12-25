@@ -63,7 +63,64 @@ class StromnetzPanel extends HTMLElement {
   }
 
   get hass() {
+    // Verlauf: Zustände von damals über die echten legen; Dienste und WebSocket bleiben die echten
+    if (this.past && this._hass) {
+      if (this._pastBase !== this._hass) {
+        this._pastBase = this._hass;
+        this._pastHass = Object.create(this._hass, { states: { value: this.past.states, enumerable: true } });
+      }
+      return this._pastHass;
+    }
     return this._hass;
+  }
+
+  // Alle Entitäten, deren Werte Fluss, Bilanz und Editor anzeigen
+  shownEntities() {
+    const out = new Set();
+    for (const n of this.data?.nodes ?? []) for (const e of [n.meter, n.switch]) if (e) out.add(e);
+    for (const g of Object.values(this.data?.grid?.phases ?? {})) if (g?.meter) out.add(g.meter);
+    for (const m of this.data?.modules ?? []) for (const e of m.meters ?? []) if (e) out.add(e);
+    for (const roles of Object.values(this.desc?.sensors ?? {})) {
+      for (const v of Object.values(roles)) (Array.isArray(v) ? v : [v]).forEach((e) => typeof e === "string" && out.add(e));
+    }
+    for (const g of this.desc?.groups ?? []) out.add(g.entity_id);
+    return [...out];
+  }
+
+  // Verlauf: Werte zum Zeitpunkt t (Date) aus dem Recorder holen; null = wieder live
+  async setTime(t) {
+    if (!t) {
+      this.past = null;
+      this._pastBase = null;
+      this.flow?.drawTimeBar?.();
+      this.updateValues();
+      return;
+    }
+    const seq = (this._pastSeq = (this._pastSeq ?? 0) + 1);
+    const ids = this.shownEntities();
+    let res;
+    try {
+      res = await this._hass.callWS({
+        type: "history/history_during_period", start_time: t.toISOString(), end_time: new Date(t.getTime() + 1000).toISOString(),
+        entity_ids: ids, include_start_time_state: true, significant_changes_only: false, minimal_response: true, no_attributes: true,
+      });
+    } catch (err) {
+      this.toast(`Verlauf nicht verfügbar: ${err.message ?? err}`);
+      return;
+    }
+    if (seq !== this._pastSeq) return;
+    const live = this._hass.states;
+    const states = { ...live };
+    for (const e of ids) {
+      const s = res?.[e]?.[0]?.s;
+      const { fehlbetrag, ...attrs } = live[e]?.attributes ?? {};
+      states[e] = { ...(live[e] ?? { entity_id: e }), state: s ?? "unavailable", attributes: attrs };
+    }
+    if (this.desc?.health && live[this.desc.health]) states[this.desc.health] = { ...live[this.desc.health], attributes: { ...live[this.desc.health].attributes, probleme: [] } };
+    this.past = { time: t, states };
+    this._pastBase = null;
+    this.flow?.drawTimeBar?.();
+    this.updateValues();
   }
 
   set narrow(v) {

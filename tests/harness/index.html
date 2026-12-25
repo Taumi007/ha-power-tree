@@ -34,6 +34,15 @@
       if (msg.type === "stromnetz/save") return { saved: true, ...structuredClone(desc), data: msg.data };
       if (msg.type === "stromnetz/export_yaml") return { yaml: "# Export\n" };
       if (msg.type === "stromnetz/shelly") return fetch("shelly.json").then((r) => r.json());
+      if (msg.type === "history/history_during_period") {
+        // erfundener Verlauf: nachts weniger, abends mehr
+        const hr = new Date(msg.start_time).getHours();
+        const f = hr < 6 ? 0.3 : hr > 17 ? 1.6 : 1;
+        return Object.fromEntries(msg.entity_ids.map((e) => {
+          const w = parseFloat(hass.states[e]?.state);
+          return [e, [{ s: Number.isFinite(w) ? String((w * f).toFixed(1)) : (hass.states[e]?.state ?? "unavailable") }]];
+        }));
+      }
       if (msg.type === "stromnetz/analyse") {
         // erfundene Statistik aus den aktuellen Werten: Mittel = Wert, Grundlast 20–60 %, Spitze 1,5–4×
         const stats = {};

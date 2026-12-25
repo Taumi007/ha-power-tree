@@ -57,6 +57,7 @@ export class FlowView {
       this.wheelSwitch(),
       this.groupSwitch(),
       this.passSwitch(),
+      h("button", { class: "chip wide-only", title: "Werte zu einem früheren Zeitpunkt zeigen", onclick: () => this.toggleTimeBar() }, "Verlauf"),
       h("button", { class: "chip wide-only", onclick: () => this.collapseTo("breaker") }, "Bis Sicherungen"),
       h("button", { class: "chip wide-only", onclick: () => this.collapseTo(null) }, "Alles ausklappen"),
       // Handy: Ein-/Ausklappen im Menü, damit alles in eine Zeile passt
@@ -66,8 +67,71 @@ export class FlowView {
           { label: "Bis Sicherungen einklappen", icon: MDI.collapse, action: () => this.collapseTo("breaker") },
           { label: "Alles ausklappen", icon: MDI.expand, action: () => this.collapseTo(null) },
           { label: this.showPass ? "Durchgänge ausblenden" : "Durchgänge zeigen", icon: MDI.link, action: () => this.setShowPass(!this.showPass) },
+          { label: this.timeBar ? "Verlauf schließen" : "Verlauf …", icon: MDI.history ?? MDI.link, action: () => this.toggleTimeBar() },
         ]);
       } }, icon("M12,16A2,2 0 0,1 14,18A2,2 0 0,1 12,20A2,2 0 0,1 10,18A2,2 0 0,1 12,16M12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8A2,2 0 0,1 10,6A2,2 0 0,1 12,4Z")));
+  }
+
+  // ── Verlauf: Zeitleiste über dem Fluss (letzte 7 Tage, 5-Minuten-Schritte) ──
+  toggleTimeBar() {
+    if (this.timeBar) {
+      this.stopPlay();
+      this.timeBar.remove();
+      this.timeBar = null;
+      this.p.setTime(null);
+      return;
+    }
+    this.timeBar = h("div", { class: "timebar" });
+    this.el.append(this.timeBar);
+    this.slot = -12; // eine Stunde zurück
+    this.drawTimeBar();
+    this.p.setTime(this.slotTime());
+  }
+
+  slotTime() {
+    const now = new Date();
+    now.setSeconds(0, 0);
+    now.setMinutes(now.getMinutes() - (now.getMinutes() % 5));
+    return new Date(now.getTime() + this.slot * 300000);
+  }
+
+  setSlot(v, load = true) {
+    this.slot = Math.max(-7 * 288, Math.min(0, Math.round(v)));
+    this.drawTimeBar();
+    if (load) {
+      clearTimeout(this._slotT);
+      this._slotT = setTimeout(() => this.p.setTime(this.slotTime()), 250);
+    }
+  }
+
+  stopPlay() {
+    clearInterval(this._play);
+    this._play = null;
+  }
+
+  drawTimeBar() {
+    if (!this.timeBar) return;
+    const t = this.slotTime();
+    const shown = this.p.past?.time;
+    const fmt = (d) => d.toLocaleString(undefined, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const step = (n, l, title) => h("button", { class: "chip", title, onclick: () => { this.stopPlay(); this.setSlot(this.slot + n); } }, l);
+    const range = h("input", { type: "range", min: -7 * 288, max: 0, step: 1, value: this.slot, "aria-label": "Zeitpunkt" });
+    range.addEventListener("input", () => { this.stopPlay(); this.setSlot(Number(range.value)); });
+    const play = h("button", { class: "chip", title: "Abspielen: 15 Minuten je Schritt", onclick: () => {
+      if (this._play) { this.stopPlay(); this.drawTimeBar(); return; }
+      this._play = setInterval(() => {
+        if (this.slot >= 0) { this.stopPlay(); this.drawTimeBar(); return; }
+        this.setSlot(this.slot + 3, false);
+        this.p.setTime(this.slotTime());
+      }, 900);
+      this.drawTimeBar();
+    } }, this._play ? "Pause" : "Abspielen");
+    this.timeBar.replaceChildren(
+      h("span", { class: "tb-label" }, h("b", {}, fmt(t)), shown && Math.abs(shown - t) > 1000 ? h("span", { class: "muted small" }, " lädt …") : null),
+      step(-12, "−1 h", "Eine Stunde zurück"), step(-1, "−5 min", "5 Minuten zurück"),
+      range,
+      step(1, "+5 min", "5 Minuten vor"), step(12, "+1 h", "Eine Stunde vor"), play,
+      h("button", { class: "chip primary", onclick: () => this.toggleTimeBar() }, "Live"));
   }
 
   // Gliederung unter dem Netzanschluss: je Kasten und Phase oder nur je Kasten
