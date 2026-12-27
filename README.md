@@ -20,7 +20,7 @@ Home-Assistant-Integration, mit der sich die Elektroinstallation eines Hauses do
 Manche Geräte sind kein eigener Abzweig, die Leitung geht nur hindurch: FI-Schutzschalter, Zwischenzähler ohne eigenen Zähler in HA, die Nachzählersicherung vor weiteren Hutschienengeräten. Der Fluss blendet sie standardmäßig aus („Durchgänge: Aus“), ihre Abgänge hängen dann direkt am Knoten darüber. Je Knoten lässt sich das im Kontextmenü oder in den Eigenschaften ändern (automatisch, immer ausblenden, immer zeigen).
 
 ## Analyse
-Der Tab „Analyse“ wertet die Stundenwerte der HA-Langzeitstatistik aus (24 h, 7 oder 30 Tage): Verbrauch und Kosten je Raum und Gerät, Grundlast (Median der nächtlichen Tiefstwerte zwischen 0 und 5 Uhr), Stromfresser, wo ein zusätzlicher Zwischenstecker das größte Sonstiges aufklärt, Auslastung der Sicherungen und Schieflast der Phasen. Den Strompreis stellt man unter Daten → Einstellungen ein.
+Der Tab „Analyse“ wertet die Stundenwerte der HA-Langzeitstatistik aus (24 h, 7 oder 30 Tage): Verbrauch und Kosten je Raum und Gerät, Grundlast (Median der nächtlichen Tiefstwerte zwischen 0 und 5 Uhr), Stromfresser, wo ein zusätzlicher Zwischenstecker das größte Sonstiges aufklärt, Auslastung der Sicherungen und Schieflast der Phasen. Oben zeigt ein Sankey den Stromlauf: vom Netz durch die hintereinander hängenden Sicherungskästen zu den Räumen, mit Sonstiges und Fehlbeträgen je Kasten. Den Strompreis stellt man unter Daten → Einstellungen ein.
 
 ## Verlauf
 Im Fluss öffnet „Verlauf“ eine Zeitleiste über die letzten 7 Tage. Fluss, Bilanz und Editor zeigen dann die Werte zu diesem Zeitpunkt aus dem Recorder, „Abspielen“ läuft in 15-Minuten-Schritten durch, „Live“ kehrt zurück.

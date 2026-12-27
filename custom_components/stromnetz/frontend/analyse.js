@@ -1,6 +1,7 @@
 // Analyse: Energie und Kosten, Grundlast, Stromfresser, Messpunkt-Vorschläge, Sicherungs-Auslastung,
 // Phasen-Schieflast. Daten: stromnetz/analyse (Stundenwerte der Recorder-Statistik).
 import { PHASES, PHASE_LABEL, fmtW, h } from "./util.js";
+import { flowSankey, flowTree } from "./flowsankey.js";
 
 const RANGES = [[1, "24 h"], [7, "7 Tage"], [30, "30 Tage"]];
 const HOURS_YEAR = 8760;
@@ -109,6 +110,24 @@ export class AnalyseView {
       tile("Sonstiges", total ? pct(restTotal / total) : "–", `${kwh(restTotal)} nicht einem Gerät zugeordnet`));
 
     const out = [tiles];
+
+    // Stromlauf durch die Kästen
+    const tree = flowTree(net, desc.data ?? p.data, S);
+    if (tree) {
+      const host = h("div", { class: "sankey-host flow-sankey" });
+      const draw = () => {
+        const w = host.clientWidth;
+        if (!w || w === host._w) return;
+        host._w = w;
+        host.replaceChildren(flowSankey(tree, Math.max(w, 760), { onCabinet: (c) => { if (!p.net.cabinets.has(c)) return; p.tab = "cabinet"; if (p.cabinetView) p.cabinetView.current = c; p.render(); } }));
+      };
+      this._ro?.disconnect();
+      this._ro = new ResizeObserver(draw);
+      this._ro.observe(host);
+      const sec = box("Stromlauf", "Energie im Zeitraum vom Netz durch die Sicherungskästen zu den Räumen. Kleine Abgänge sind zusammengefasst; Sonstiges = was ein Zähler mehr misst als die Zähler darunter, »fehlt« = die Geräte messen mehr als ihr Zähler. Klick auf einen Kasten öffnet ihn.", host);
+      sec.classList.add("sankey-box");
+      out.push(sec);
+    }
 
     // Räume
     if (rooms.length) {

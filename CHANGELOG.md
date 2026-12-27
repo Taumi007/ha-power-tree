@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0b12 (Beta)
+- **Stromlauf-Sankey** im Tab Analyse: Energie des Zeitraums vom Netz durch die Sicherungskästen (in der Reihenfolge, in der sie hintereinander hängen) zu den Räumen bzw. Töpfen. Geräte sind je Kasten und Raum zusammengefasst, kleine Abgänge als »n kleinere«; Sonstiges und Fehlbeträge erscheinen beim Kasten des Zählers. Klick auf einen Kasten öffnet ihn im Schaltschrank.
+
 ## 0.3.0b11 (Beta)
 - **Umbenennung in PowerTree:** Integration, Panel in der Seitenleiste, Eintrag, Dienst-Gerät, Zählerprüfung, Benachrichtigungen und Karte heißen jetzt PowerTree. Die Karte heißt `custom:powertree-card`, `custom:stromnetz-card` geht weiter. Domain, Entity-IDs, Ereignis und Panel-Adresse bleiben `stromnetz`, damit Automationen, Dashboards und Statistiken unverändert weiterlaufen.
 

@@ -360,14 +360,17 @@ textarea.autosize { resize: none; overflow: hidden; min-height: 38px; line-heigh
 .card.subcab { border-style: solid; border-width: 1px 1px 1px 1px; background: color-mix(in srgb, var(--sn-raised) 85%, var(--sn-accent) 15%); }
 .card.loose-node { border-style: dashed; }
 .card.loose-node .sub { color: var(--warning-color, #ffa600); }
-.sankey-box { grid-column: 1 / -1; }
+.sankey-box { grid-column: 1 / -1; min-width: 0; }
 .sankey-host { width: 100%; min-height: 200px; }
+.flow-sankey { overflow-x: auto; }
 .sankey { display: block; font-size: 12px; }
 .sankey text { fill: var(--sn-text); paint-order: stroke; stroke: var(--sn-card); stroke-width: 3px; stroke-linejoin: round; }
 .sankey text .v { fill: var(--sn-sub); font-variant-numeric: tabular-nums; }
 .sankey text .n { font-weight: 500; }
 .sankey .clickable { cursor: pointer; }
 .sankey path { transition: fill-opacity .15s; }
+.sankey text.cab .n { font-weight: 600; }
+.sankey text .bad { fill: var(--error-color, #db4437); }
 .shelly-box { grid-column: 1 / -1; }
 .shelly-box h4 { margin: 12px 0 4px; font-size: 12px; font-weight: 500; color: var(--sn-sub); text-transform: uppercase; letter-spacing: .5px; }
 .shelly-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--sn-div); }
