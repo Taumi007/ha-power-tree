@@ -1,4 +1,4 @@
-"""Konstanten der Stromnetz-Integration."""
+"""Konstanten der PowerTree-Integration."""
 
 DOMAIN = "stromnetz"
 STORAGE_KEY = "stromnetz"

@@ -33,11 +33,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry,
     try:
         defs = netz.sensors()
     except ModelError as err:
-        _LOGGER.error("Stromnetz ungültig, keine Sensoren angelegt: %s", err)
+        _LOGGER.error("PowerTree-Netz ungültig, keine Sensoren angelegt: %s", err)
         return
     prefix = runtime.data["settings"].get("prefix") or ""
-    main = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="Stromnetz",
-                      entry_type=DeviceEntryType.SERVICE, manufacturer="Stromnetz")
+    main = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="PowerTree",
+                      entry_type=DeviceEntryType.SERVICE, manufacturer="PowerTree")
     ent_reg = er.async_get(hass)
     dev_reg = dr.async_get(hass)
 
@@ -60,7 +60,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry,
         if ident in devices:
             continue
         name, area = _device_name_area(hass, d.device, shared)
-        info = DeviceInfo(identifiers={(DOMAIN, ident)}, name=name, manufacturer="Stromnetz",
+        info = DeviceInfo(identifiers={(DOMAIN, ident)}, name=name, manufacturer="PowerTree",
                           model="Topf" if d.device["kind"] == "topf" else "Abgang",
                           entry_type=DeviceEntryType.SERVICE if d.device["kind"] == "topf" else None)
         dev = dev_reg.async_get_or_create(config_entry_id=entry.entry_id, **_device_kwargs(info))
@@ -166,7 +166,7 @@ def _migrate_entity_id(hass: HomeAssistant, ent_reg: er.EntityRegistry, d: Senso
     new = ent_reg.async_get_available_entity_id("sensor", " ".join(p for p in parts if p),
                                                 current_entity_id=old)
     ent_reg.async_update_entity(old, new_entity_id=new, device_id=dev.id)
-    _LOGGER.info("Stromnetz: %s -> %s", old, new)
+    _LOGGER.info("PowerTree: %s -> %s", old, new)
 
 
 class HealthSensor(SensorEntity):
@@ -182,7 +182,7 @@ class HealthSensor(SensorEntity):
     def __init__(self, monitor: Monitor, prefix: str, device: DeviceInfo) -> None:
         self.monitor = monitor
         self._attr_unique_id = HEALTH_KEY
-        self._attr_name = "Stromnetz Zählerprüfung"
+        self._attr_name = "PowerTree Zählerprüfung"
         self._attr_device_info = device
         self.entity_id = f"sensor.{prefix}{HEALTH_KEY}"
 

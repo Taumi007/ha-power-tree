@@ -64,7 +64,7 @@ def _describe(hass: HomeAssistant, entry, data: dict) -> dict[str, Any]:
 def ws_get(hass: HomeAssistant, connection, msg) -> None:
     entry = _entry(hass)
     if entry is None:
-        connection.send_error(msg["id"], "not_loaded", "Stromnetz ist nicht eingerichtet")
+        connection.send_error(msg["id"], "not_loaded", "PowerTree ist nicht eingerichtet")
         return
     connection.send_result(msg["id"], _describe(hass, entry, entry.runtime_data.data))
 
@@ -74,7 +74,7 @@ def ws_get(hass: HomeAssistant, connection, msg) -> None:
 def ws_validate(hass: HomeAssistant, connection, msg) -> None:
     entry = _entry(hass)
     if entry is None:
-        connection.send_error(msg["id"], "not_loaded", "Stromnetz ist nicht eingerichtet")
+        connection.send_error(msg["id"], "not_loaded", "PowerTree ist nicht eingerichtet")
         return
     connection.send_result(msg["id"], _describe(hass, entry, msg["data"]))
 
@@ -85,7 +85,7 @@ def ws_validate(hass: HomeAssistant, connection, msg) -> None:
 async def ws_save(hass: HomeAssistant, connection, msg) -> None:
     entry = _entry(hass)
     if entry is None:
-        connection.send_error(msg["id"], "not_loaded", "Stromnetz ist nicht eingerichtet")
+        connection.send_error(msg["id"], "not_loaded", "PowerTree ist nicht eingerichtet")
         return
     await _store(hass, connection, msg, entry, normalize(msg["data"]))
 
@@ -132,7 +132,7 @@ async def ws_patch_nodes(hass: HomeAssistant, connection, msg) -> None:
     Netz zu senden. Entfernte Knoten nehmen ihre Kinder nicht mit: die hängen danach am Elternknoten."""
     entry = _entry(hass)
     if entry is None:
-        connection.send_error(msg["id"], "not_loaded", "Stromnetz ist nicht eingerichtet")
+        connection.send_error(msg["id"], "not_loaded", "PowerTree ist nicht eingerichtet")
         return
     data = copy.deepcopy(entry.runtime_data.data)
     nodes = {n["id"]: n for n in data["nodes"]}
@@ -169,7 +169,7 @@ async def ws_patch_nodes(hass: HomeAssistant, connection, msg) -> None:
 def ws_export(hass: HomeAssistant, connection, msg) -> None:
     entry = _entry(hass)
     if entry is None:
-        connection.send_error(msg["id"], "not_loaded", "Stromnetz ist nicht eingerichtet")
+        connection.send_error(msg["id"], "not_loaded", "PowerTree ist nicht eingerichtet")
         return
     text = yaml.safe_dump(entry.runtime_data.data, allow_unicode=True, sort_keys=False)
     connection.send_result(msg["id"], {"yaml": text})
@@ -188,12 +188,12 @@ def ws_shelly(hass: HomeAssistant, connection, msg) -> None:
 @websocket_api.websocket_command({vol.Required("type"): "stromnetz/analyse", vol.Optional("days", default=7): vol.All(int, vol.Range(min=1, max=31))})
 @websocket_api.async_response
 async def ws_analyse(hass: HomeAssistant, connection, msg) -> None:
-    """Energie, Mittel, Spitze und Grundlast aller Zähler und Stromnetz-Sensoren aus der Statistik."""
+    """Energie, Mittel, Spitze und Grundlast aller Zähler und PowerTree-Sensoren aus der Statistik."""
     from .analyse import analyse
 
     entry = _entry(hass)
     if entry is None:
-        connection.send_error(msg["id"], "not_loaded", "Stromnetz ist nicht eingerichtet")
+        connection.send_error(msg["id"], "not_loaded", "PowerTree ist nicht eingerichtet")
         return
     if "recorder" not in hass.config.components:
         connection.send_error(msg["id"], "no_recorder", "Die Auswertung braucht den Recorder")

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0b11 (Beta)
+- **Umbenennung in PowerTree:** Integration, Panel in der Seitenleiste, Eintrag, Dienst-Gerät, Zählerprüfung, Benachrichtigungen und Karte heißen jetzt PowerTree. Die Karte heißt `custom:powertree-card`, `custom:stromnetz-card` geht weiter. Domain, Entity-IDs, Ereignis und Panel-Adresse bleiben `stromnetz`, damit Automationen, Dashboards und Statistiken unverändert weiterlaufen.
+
 ## 0.3.0b10 (Beta)
 - **Fix:** Mit Wartezeit (Standard) kamen weder Zählerprüfung noch Überlast-Meldung je an: Der Timer lief in einem Hintergrund-Thread, HA brach die Meldung ab. Jetzt laufen beide in der Event-Schleife, ein Test deckt die Wartezeit ab.
 

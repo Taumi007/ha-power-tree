@@ -323,7 +323,7 @@ class Monitor:
             fresh = [h for h in bad if f"{h.meter or h.node}:{h.fault}" in new]
             msg = "; ".join(f"{f'{h.address} {h.name}'.strip()}: {FAULT_TEXT[h.fault]}" for h in fresh)
             self.hass.async_create_task(self.hass.services.async_call(
-                "notify", self.notify, {"title": "Stromnetz Zählerprüfung", "message": msg}))
+                "notify", self.notify, {"title": "PowerTree Zählerprüfung", "message": msg}))
 
     @callback
     def _check(self, w: Watch) -> None:
@@ -370,7 +370,7 @@ class Monitor:
                 self.hass.async_create_task(self.hass.services.async_call(
                     "notify", self.notify, {"title": title, "message": message.replace("**", "")}))
             else:
-                _LOGGER.warning("Stromnetz: Dienst notify.%s gibt es nicht", self.notify)
+                _LOGGER.warning("PowerTree: Dienst notify.%s gibt es nicht", self.notify)
         self._event(w, v, True)
 
     @callback

@@ -28,7 +28,7 @@ async def _setup(hass: HomeAssistant, hass_storage):
     hass_storage["stromnetz"] = {"version": 1, "key": "stromnetz", "data": DATA}
     hass.states.async_set("sensor.f1", "100")
     hass.states.async_set("sensor.dose", "50")
-    entry = MockConfigEntry(domain="stromnetz", title="Stromnetz")
+    entry = MockConfigEntry(domain="stromnetz", title="PowerTree")
     entry.add_to_hass(hass)
     # Panel braucht das echte Frontend-Paket, das im Test fehlt
     hass.config.components.update({"frontend", "panel_custom"})

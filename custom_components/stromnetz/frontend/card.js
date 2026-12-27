@@ -1,4 +1,4 @@
-// Lovelace-Karte »Stromnetz«: Leistung eines Knotens und seiner Abgänge, zum Durchklicken.
+// Lovelace-Karte »PowerTree«: Leistung eines Knotens und seiner Abgänge, zum Durchklicken.
 //
 //   type: custom:stromnetz-card
 //   node: sicherung_kuche     # optional, ohne = ganzes Haus
@@ -34,11 +34,11 @@ ha-card { padding: 12px 16px 14px; }
 
 class StromnetzCard extends HTMLElement {
   static getStubConfig() {
-    return { title: "Stromnetz" };
+    return { title: "PowerTree" };
   }
 
   static getConfigElement() {
-    return document.createElement("stromnetz-card-editor");
+    return document.createElement("powertree-card-editor");
   }
 
   setConfig(config) {
@@ -94,14 +94,14 @@ class StromnetzCard extends HTMLElement {
     const hass = this._hass, net = this.net;
     const card = document.createElement("ha-card");
     const parts = [];
-    if (this.error) parts.push(h("div", { class: "warn" }, `Stromnetz: ${this.error}`));
+    if (this.error) parts.push(h("div", { class: "warn" }, `PowerTree: ${this.error}`));
     else if (!net || !hass) parts.push(h("div", { class: "muted" }, "Lade …"));
     else {
       const cur = this.path[this.path.length - 1] ?? null;
       const isRoot = !cur;
       const phases = Object.values(this.desc.data.grid?.phases ?? {}).filter((g) => g?.meter);
       const total = isRoot ? phases.reduce((a, g) => a + (num(hass, g.meter) ?? 0), 0) : net.value(cur, hass);
-      const title = isRoot ? (this.config.title ?? "Stromnetz") : (cur === this.config.node && this.config.title) || net.name(cur, hass);
+      const title = isRoot ? (this.config.title ?? "PowerTree") : (cur === this.config.node && this.config.title) || net.name(cur, hass);
       parts.push(h("div", { class: "head" }, h("span", { class: "t" }, title), h("span", { class: "v" }, fmtW(total))));
       const base = this.config.node ? 1 : 0;
       if (this.path.length > base) {
@@ -180,8 +180,11 @@ class StromnetzCardEditor extends HTMLElement {
   }
 }
 
-if (!customElements.get("stromnetz-card")) {
-  customElements.define("stromnetz-card", StromnetzCard);
-  customElements.define("stromnetz-card-editor", StromnetzCardEditor);
-  (window.customCards ??= []).push({ type: "stromnetz-card", name: "Stromnetz", description: "Leistung eines Knotens und seiner Abgänge, zum Durchklicken", preview: true });
+if (!customElements.get("powertree-card")) {
+  customElements.define("powertree-card", StromnetzCard);
+  customElements.define("powertree-card-editor", StromnetzCardEditor);
+  // alter Name aus 0.3.0b8/b9, damit bestehende Dashboards weiter gehen
+  customElements.define("stromnetz-card", class extends StromnetzCard {});
+  customElements.define("stromnetz-card-editor", class extends StromnetzCardEditor {});
+  (window.customCards ??= []).push({ type: "powertree-card", name: "PowerTree", description: "Leistung eines Knotens und seiner Abgänge, zum Durchklicken", preview: true });
 }

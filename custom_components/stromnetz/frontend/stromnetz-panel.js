@@ -1,4 +1,4 @@
-// Stromnetz-Panel: Fluss, Schaltschrank, Bilanz, Daten
+// PowerTree-Panel: Fluss, Schaltschrank, Bilanz, Daten
 import { AnalyseView } from "./analyse.js";
 import { CabinetView } from "./cabinet.js";
 import { Editor } from "./editor.js";
@@ -138,7 +138,7 @@ class StromnetzPanel extends HTMLElement {
     try {
       this.desc = await this.hass.callWS({ type: "stromnetz/get" });
     } catch (err) {
-      this.main.replaceChildren(h("p", { class: "empty" }, `Stromnetz konnte nicht geladen werden: ${err.message ?? err}`));
+      this.main.replaceChildren(h("p", { class: "empty" }, `PowerTree konnte nicht geladen werden: ${err.message ?? err}`));
       return;
     }
     try {
@@ -150,8 +150,8 @@ class StromnetzPanel extends HTMLElement {
       this.buildDatalists();
       this.render();
     } catch (err) {
-      console.error("Stromnetz", err);
-      this.main.replaceChildren(h("pre", { class: "empty" }, `Stromnetz-Panel: ${err.stack ?? err}`));
+      console.error("PowerTree", err);
+      this.main.replaceChildren(h("pre", { class: "empty" }, `PowerTree-Panel: ${err.stack ?? err}`));
     }
   }
 
@@ -282,7 +282,7 @@ class StromnetzPanel extends HTMLElement {
       icon("M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z"));
     const header = this.header = h("header", {},
       menuBtn,
-      h("div", { class: "brand" }, icon("M11 15H6L13 1V9H18L11 23V15Z", 22), h("span", {}, "Stromnetz")),
+      h("div", { class: "brand" }, icon("M11 15H6L13 1V9H18L11 23V15Z", 22), h("span", {}, "PowerTree")),
       this.tabsEl,
       this.tabSelect,
       h("div", { class: "grow" }),

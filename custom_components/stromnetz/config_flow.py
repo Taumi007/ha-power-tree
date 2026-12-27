@@ -1,4 +1,4 @@
-"""Einrichtung: legt ein leeres Stromnetz an, bearbeitet wird im Panel."""
+"""Einrichtung: legt ein leeres Netz an, bearbeitet wird im Panel."""
 
 from __future__ import annotations
 
@@ -12,5 +12,5 @@ class StromnetzConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(title="Stromnetz", data={})
+            return self.async_create_entry(title="PowerTree", data={})
         return self.async_show_form(step_id="user")

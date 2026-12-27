@@ -2,12 +2,12 @@
   "config": {
     "step": {
       "user": {
-        "title": "Set up Stromnetz",
-        "description": "Creates an empty grid. Add cabinets, breakers and meters afterwards in the Stromnetz panel."
+        "title": "Set up PowerTree",
+        "description": "Creates an empty grid. Add cabinets, breakers and meters afterwards in the PowerTree panel."
       }
     },
     "abort": {
-      "single_instance_allowed": "Stromnetz is already set up."
+      "single_instance_allowed": "PowerTree is already set up."
     }
   }
 }

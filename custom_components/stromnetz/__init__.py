@@ -1,4 +1,4 @@
-"""Stromnetz: Sicherungskästen, Abgänge, Zähler und Bilanz als Integration mit eigenem Panel."""
+"""PowerTree: Sicherungskästen, Abgänge, Zähler und Bilanz als Integration mit eigenem Panel."""
 
 from __future__ import annotations
 
@@ -87,6 +87,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry) ->
         data = empty()
         await store.async_save(data)
     entry.runtime_data = Runtime(store, normalize(data))
+    if entry.title == "Stromnetz":  # Umbenennung in PowerTree (0.3.0b11)
+        hass.config_entries.async_update_entry(entry, title="PowerTree")
 
     await _register_panel(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -144,7 +146,7 @@ async def _register_panel(hass: HomeAssistant) -> None:
         try:
             frontend.add_extra_js_url(hass, f"{flags['base']}/card.js")
         except KeyError:  # Frontend nicht geladen (z. B. in Tests): Karte fehlt, Panel geht trotzdem
-            _LOGGER.debug("Stromnetz-Karte nicht registriert: Frontend fehlt")
+            _LOGGER.debug("PowerTree-Karte nicht registriert: Frontend fehlt")
         flags["static"] = True
     if PANEL_URL in hass.data.get(frontend.DATA_PANELS, {}):
         return
@@ -153,7 +155,7 @@ async def _register_panel(hass: HomeAssistant) -> None:
         webcomponent_name=PANEL_ELEMENT,
         frontend_url_path=PANEL_URL,
         module_url=f"{flags['base']}/stromnetz-panel.js",
-        sidebar_title="Stromnetz",
+        sidebar_title="PowerTree",
         sidebar_icon="mdi:transmission-tower",
         require_admin=True,
         config={},

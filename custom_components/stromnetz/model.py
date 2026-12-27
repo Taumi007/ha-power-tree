@@ -66,7 +66,7 @@ class ModelError(Exception):
 def empty() -> dict:
     return {
         "version": 1,
-        "settings": {"prefix": "stromnetz_", "name_prefix": "Stromnetz ", "write_interval": 30, "self_use": True, "price": 0.30,
+        "settings": {"prefix": "stromnetz_", "name_prefix": "PowerTree ", "write_interval": 30, "self_use": True, "price": 0.30,
                      "colors": dict(DEFAULT_COLORS), "alerts": dict(DEFAULT_ALERTS)},
         "grid": {"name": "Netzanschluss", "pot": None,
                  "phases": {p: {"id": f"netz_phase_{p.lower()}", "name": f"Hauszuleitung Phase {p}", "meter": None}
@@ -147,7 +147,7 @@ class SensorDef:
     minus: list[str] = field(default_factory=list)
     node: str | None = None
     attrs: dict = field(default_factory=dict)
-    # Eigenes HA-Gerät statt "Stromnetz": {"kind": "topf"|"knoten", "key", "name", "area", "meter"}
+    # Eigenes HA-Gerät statt "PowerTree": {"kind": "topf"|"knoten", "key", "name", "area", "meter"}
     device: dict | None = None
     short: str | None = None       # Entitätsname am eigenen Gerät (z. B. "Verbraucher Leistung")
 
