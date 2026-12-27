@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0b16 (Beta)
+- Umstieg auch mit HA 2026.12 (geänderte Felder gelöschter Geräte); ein Fehler bei der Übernahme verhindert den Start von PowerTree nicht mehr.
+
 ## 0.3.0b15 (Beta)
 - Umstieg: gelöschte Geräte anderer Integrationen mit fehlerhafter Kennung brachen die Übernahme ab; das Hauptgerät wird auch ohne gemerkte Eintrags-ID erkannt.
 

@@ -58,6 +58,30 @@ async def async_adopt(hass: HomeAssistant, entry: ConfigEntry) -> None:
             await new_store.async_save(data)
             await old_store.async_remove()
             _LOGGER.warning("PowerTree: Netz aus der Stromnetz-Installation übernommen")
+    try:
+        _adopt_registry(hass, entry, old_id)
+    except Exception:  # noqa: BLE001 – interne HA-Strukturen; PowerTree soll trotzdem starten
+        _LOGGER.exception("PowerTree: gelöschte Stromnetz-Einträge konnten nicht übernommen werden")
+
+
+def _owner(old, entry_id: str) -> dict:
+    """Felder für »gehört zum Eintrag«, je nach HA-Version (config_entries / config_entry_id)."""
+    fields = attr.fields_dict(type(old))
+    out = {}
+    if "config_entries" in fields:
+        out["config_entries"] = {entry_id}
+    if "config_entries_subentries" in fields:
+        out["config_entries_subentries"] = {entry_id: {None}}
+    if "config_entry_id" in fields:
+        out["config_entry_id"] = entry_id
+    if "config_subentry_id" in fields:
+        out["config_subentry_id"] = None
+    if "orphaned_timestamp" in fields:
+        out["orphaned_timestamp"] = None
+    return out
+
+
+def _adopt_registry(hass: HomeAssistant, entry: ConfigEntry, old_id: str | None) -> None:
     ent_reg, dev_reg = er.async_get(hass), dr.async_get(hass)
     entities = devices = 0
     for key, old in list(ent_reg.deleted_entities.items()):
@@ -66,8 +90,7 @@ async def async_adopt(hass: HomeAssistant, entry: ConfigEntry) -> None:
         new_key = (key[0], DOMAIN, key[2])
         ent_reg.deleted_entities.pop(key)
         if new_key not in ent_reg.deleted_entities:
-            ent_reg.deleted_entities[new_key] = attr.evolve(
-                old, platform=DOMAIN, config_entry_id=entry.entry_id, orphaned_timestamp=None)
+            ent_reg.deleted_entities[new_key] = attr.evolve(old, **_owner(old, entry.entry_id), platform=DOMAIN)
             entities += 1
     def ours(ident) -> bool:
         # andere Integrationen hinterlassen auch kaputte Kennungen (nicht zwei Teile)
@@ -82,9 +105,7 @@ async def async_adopt(hass: HomeAssistant, entry: ConfigEntry) -> None:
             continue
         ids = {(DOMAIN, entry.entry_id if main_id(x[1]) else x[1]) if ours(x) else x
                for x in old.identifiers}
-        dev_reg.deleted_devices[old.id] = attr.evolve(
-            old, identifiers=ids, config_entries={entry.entry_id},
-            config_entries_subentries={entry.entry_id: {None}}, orphaned_timestamp=None)
+        dev_reg.deleted_devices[old.id] = attr.evolve(old, **_owner(old, entry.entry_id), identifiers=ids)
         devices += 1
     if entities or devices:
         ent_reg.async_schedule_save()
