@@ -14,7 +14,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
-from . import StromnetzConfigEntry
+from . import PowerTreeConfigEntry
 from .const import DOMAIN, HEALTH_KEY
 from .model import ModelError, SensorDef
 from .monitor import Monitor
@@ -26,7 +26,7 @@ ROLE_ICON = {"rest": "mdi:help-circle-outline", "summe": "mdi:sigma", "verbrauch
              "gruppe": "mdi:home-lightning-bolt-outline"}
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry,
+async def async_setup_entry(hass: HomeAssistant, entry: PowerTreeConfigEntry,
                             async_add_entities: AddEntitiesCallback) -> None:
     runtime = entry.runtime_data
     netz = runtime.netz(hass)
@@ -86,9 +86,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry,
         if d.device:
             info, dev = devices[f"{entry.entry_id}_{d.device['kind']}_{d.device['key']}"]
             _migrate_entity_id(hass, ent_reg, d, dev, prefix)
-            entities.append(StromnetzSensor(d, prefix, info, interval, tolerance))
+            entities.append(PowerTreeSensor(d, prefix, info, interval, tolerance))
         else:
-            entities.append(StromnetzSensor(d, prefix, main, interval, tolerance))
+            entities.append(PowerTreeSensor(d, prefix, main, interval, tolerance))
 
     rest_keys = {d.key: d.node for d in defs if d.role == "rest" or d.attrs.get("gruppe") == "raum_sonstiges"}
     monitor = Monitor(hass, netz, rest_keys)
@@ -110,7 +110,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry,
     async_add_entities(entities + ([health] if health else []))
     monitor.start()
 
-    by_source: dict[str, list[StromnetzSensor]] = {}
+    by_source: dict[str, list[PowerTreeSensor]] = {}
     for ent in entities:
         for src in ent.definition.sources:
             by_source.setdefault(src, []).append(ent)
@@ -200,7 +200,7 @@ class HealthSensor(SensorEntity):
                 "sicherungen": sum(1 for h in self.monitor.health if h.group)}
 
 
-class StromnetzSensor(SensorEntity):
+class PowerTreeSensor(SensorEntity):
     _attr_should_poll = False
     _attr_device_class = SensorDeviceClass.POWER
     _attr_state_class = SensorStateClass.MEASUREMENT

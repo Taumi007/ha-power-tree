@@ -7,14 +7,22 @@
 >
 > **This project was developed with the help of AI.** It is provided as is, without warranty of any kind. I accept no guarantee or liability for its function, the correctness of its calculations, or any consequences of its use. It is no substitute for a qualified electrician.
 
-Die Integration heißt in Home Assistant „PowerTree“. Die technische Kennung (Domain, Entity-IDs, Ereignis `stromnetz_alarm`, Panel-Adresse `/stromnetz`) ist aus Kompatibilitätsgründen weiter `stromnetz`.
+Die Integration heißt in Home Assistant „PowerTree“ (Domain `powertree`, Panel `/powertree`).
+
+### Umstieg von „Stromnetz“ (bis 0.3.0b12)
+Bis 0.3.0b12 hieß die Integration „Stromnetz“ (Domain `stromnetz`). So geht der Umstieg:
+1. Backup anlegen.
+2. Repository in HACS entfernen und neu hinzufügen (der Ordner heißt jetzt `custom_components/powertree`), installieren, HA neu starten.
+3. Einstellungen → Geräte & Dienste → Integration hinzufügen → PowerTree. PowerTree erkennt die alte Installation und übernimmt Netz, Einstellungen, Geräte und Sensoren mit gleicher entity_id, Verlauf und Statistik; der alte Eintrag wird entfernt. Nur `sensor.stromnetz_…` wird zu `sensor.powertree_…` (z. B. die Zählerprüfung), die Statistik zieht HA mit.
+4. Automationen auf das Ereignis `powertree_alarm` (statt `stromnetz_alarm`) umstellen. Die Karte `custom:stromnetz-card` funktioniert weiter, neu heißt sie `custom:powertree-card`.
+5. Den alten Ordner `custom_components/stromnetz` löschen, falls er noch da ist.
 
 Home-Assistant-Integration, mit der sich die Elektroinstallation eines Hauses dokumentieren lässt: Netzanschluss, Sicherungskästen (auch mehrere Unterverteiler), Hutschienengeräte wie LS, FI oder Shelly Pro, Abgänge, Steckdosen und Geräte. Dazu kommen Zähler und eine Live-Bilanz.
 
 ## Bestandteile
 - **Panel** „PowerTree“ in der Seitenleiste (nur für Admins). Es hat die Ansichten Fluss, Schaltschrank, Bilanz und Daten und folgt dem HA-Theme, also auch dem Dark Mode.
 - **Sensoren** für Sonstiges/Rest, Verbraucher, Summen und Gruppen (Area/Topf, Stockwerk, Phase, Kasten je Phase). Sie werden bei jeder Zustandsänderung ihrer Quellen neu berechnet. Topf-Sensoren hängen an einem eigenen Dienst-Gerät je Topf (ohne Bereich), Abgangs-Sensoren an einem Gerät mit Name und Bereich des Messgeräts. Die entity_ids bildet Home Assistant daraus, z. B. `sensor.kuche_leistung`.
-- **Speicher** in `.storage/stromnetz`. Ein YAML-Export ist möglich.
+- **Speicher** in `.storage/powertree`. Ein YAML-Export ist möglich.
 
 ## Durchgänge
 Manche Geräte sind kein eigener Abzweig, die Leitung geht nur hindurch: FI-Schutzschalter, Zwischenzähler ohne eigenen Zähler in HA, die Nachzählersicherung vor weiteren Hutschienengeräten. Der Fluss blendet sie standardmäßig aus („Durchgänge: Aus“), ihre Abgänge hängen dann direkt am Knoten darüber. Je Knoten lässt sich das im Kontextmenü oder in den Eigenschaften ändern (automatisch, immer ausblenden, immer zeigen).
@@ -26,7 +34,7 @@ Der Tab „Analyse“ wertet die Stundenwerte der HA-Langzeitstatistik aus (24 h
 Im Fluss öffnet „Verlauf“ eine Zeitleiste über die letzten 7 Tage. Fluss, Bilanz und Editor zeigen dann die Werte zu diesem Zeitpunkt aus dem Recorder, „Abspielen“ läuft in 15-Minuten-Schritten durch, „Live“ kehrt zurück.
 
 ## Lovelace-Karte
-Die Integration bringt die Karte `custom:powertree-card` mit (keine Ressource nötig, der alte Name `custom:stromnetz-card` geht weiter):
+Die Integration bringt die Karte `custom:powertree-card` mit (keine Ressource nötig):
 
 ```yaml
 type: custom:powertree-card
@@ -40,14 +48,14 @@ Sie zeigt die Leistung des Knotens und seiner Abgänge mit Balken, Sonstiges und
 ## Warnungen und Benachrichtigungen
 - **Sonstiges negativ:** Messen die Geräte unter einem Zähler zusammen mehr als der Zähler selbst, bleibt der Sonstiges-Sensor bei 0 W und bekommt das Attribut `fehlbetrag` (W). Fluss, Bilanz („Prüfung“) und Daten zeigen das rot an. Kleine Fehlbeträge unter der Toleranz (Standard 10 W) gelten als Messungenauigkeit.
 - **Überlast:** Jede Sicherung mit Nennstrom hat eine Grenze von Nennstrom × 230 V (Prozent einstellbar), jeder Knoten kann eine eigene Leistungsgrenze bekommen, z. B. eine Steckdose oder ein Gerät mit begrenzter Leistung. Bleibt die Leistung länger als die Mindestdauer darüber, erscheint eine HA-Benachrichtigung, optional zusätzlich über einen `notify`-Dienst. Sie verschwindet von selbst, wenn die Leistung wieder unter 90 % der Grenze fällt.
-- **Zählerprüfung:** Ein Zähler, der länger als die Wartezeit (Standard 15 min) nicht erreichbar ist oder 0 W zeigt, während die Zähler darunter messen, erscheint in einer gemeinsamen Benachrichtigung, im Sensor `sensor.stromnetz_zaehlerpruefung` (Name „PowerTree Zählerprüfung“) (Attribut `probleme`), gelb im Fluss und in der Bilanz unter „Prüfung“.
+- **Zählerprüfung:** Ein Zähler, der länger als die Wartezeit (Standard 15 min) nicht erreichbar ist oder 0 W zeigt, während die Zähler darunter messen, erscheint in einer gemeinsamen Benachrichtigung, im Sensor `sensor.powertree_zaehlerpruefung` (Name „PowerTree Zählerprüfung“) (Attribut `probleme`), gelb im Fluss und in der Bilanz unter „Prüfung“.
 - **Sicherung ausgelöst:** Sind alle Geräte hinter einer Sicherung (ohne Hutschienengeräte, mindestens zwei) gleichzeitig offline, meldet die Zählerprüfung die Sicherung statt jedes einzelnen Zählers.
-- Jeder Fall löst das Ereignis `stromnetz_alarm` aus (`art`: `ueberlast`, `negativ`, `zaehler` oder `ausgeloest`, `aktiv`, `knoten`, `name`, `adresse`, `wert`, `grenze`) – für eigene Automationen.
+- Jeder Fall löst das Ereignis `powertree_alarm` aus (`art`: `ueberlast`, `negativ`, `zaehler` oder `ausgeloest`, `aktiv`, `knoten`, `name`, `adresse`, `wert`, `grenze`) – für eigene Automationen.
 - Einstellungen unter Daten → Einstellungen → Benachrichtigungen.
 
 ## WebSocket-API
-- `stromnetz/get`, `stromnetz/validate`, `stromnetz/save` (ganzes Netz), `stromnetz/export_yaml`, `stromnetz/shelly`, `stromnetz/analyse` (`days` 1–31).
-- `stromnetz/patch_nodes` ändert einzelne Knoten, ohne das ganze Netz zu senden: `add` (Liste neuer Knoten), `update` (`{id: {feld: wert}}`, Umhängen über `parent`), `remove` (Liste von IDs; Kinder rücken zum Elternknoten auf). Antwortet standardmäßig nur mit `saved`, `errors` und `warnings`.
+- `powertree/get`, `powertree/validate`, `powertree/save` (ganzes Netz), `powertree/export_yaml`, `powertree/shelly`, `powertree/analyse` (`days` 1–31).
+- `powertree/patch_nodes` ändert einzelne Knoten, ohne das ganze Netz zu senden: `add` (Liste neuer Knoten), `update` (`{id: {feld: wert}}`, Umhängen über `parent`), `remove` (Liste von IDs; Kinder rücken zum Elternknoten auf). Antwortet standardmäßig nur mit `saved`, `errors` und `warnings`.
 
 ## Adressen
 Adressen hängen an der Verdrahtung, nicht am Raum:
@@ -66,7 +74,7 @@ Hutschienengeräte mit mehreren Kanälen (Shelly Pro 4PM, 3-poliger LS) haben pr
 ## Entwicklung
 - `uv run tests/gen_desc.py` erzeugt aus dem erfundenen Beispielhaus (`tests/example_house.py`) die Testdaten. Danach `python3 -m http.server` im Repo starten und `tests/harness/index.html` öffnen, um das Panel mit nachgebautem `hass` zu testen.
 - `tests/ha` enthält Integrationstests mit einer HA-Testinstanz: `uv venv && uv pip install pytest-homeassistant-custom-component`, dann `.venv/bin/python -m pytest -c tests/ha/pytest.ini tests/ha`.
-- `scripts/deploy.sh` kopiert die Integration nach `/Volumes/config/custom_components/stromnetz`. Änderungen am Python-Code brauchen danach einen HA-Neustart, Änderungen an den Panel-Dateien nur ein Neuladen der Seite.
+- `scripts/deploy.sh` kopiert die Integration nach `/Volumes/config/custom_components/powertree`. Änderungen am Python-Code brauchen danach einen HA-Neustart, Änderungen an den Panel-Dateien nur ein Neuladen der Seite.
 
 ## Lizenz
 MIT – siehe [LICENSE](LICENSE).

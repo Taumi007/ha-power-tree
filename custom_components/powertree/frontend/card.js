@@ -1,6 +1,6 @@
 // Lovelace-Karte »PowerTree«: Leistung eines Knotens und seiner Abgänge, zum Durchklicken.
 //
-//   type: custom:stromnetz-card
+//   type: custom:powertree-card
 //   node: sicherung_kuche     # optional, ohne = ganzes Haus
 //   title: Küche              # optional
 //   max_items: 8              # optional, Rest unter »weitere«
@@ -10,29 +10,29 @@ import { Net } from "./net.js";
 import { GRID, fmtW, h, num } from "./util.js";
 
 const CSS = `
-:host { display: block; }
+:host { display: block; --pt-sub: color-mix(in srgb, var(--secondary-text-color) 55%, var(--primary-text-color)); }
 ha-card { padding: 12px 16px 14px; }
 .head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .head .t { font-size: 16px; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.crumbs { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; color: var(--secondary-text-color); margin: -4px 0 6px; }
+.crumbs { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; color: var(--pt-sub); margin: -4px 0 6px; }
 .crumbs button { border: 0; background: none; color: var(--primary-color); padding: 0; cursor: pointer; font: inherit; }
 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 5px 0; border: 0; border-top: 1px solid var(--divider-color); background: none; color: inherit; font: inherit; text-align: left; width: 100%; }
 .row.click { cursor: pointer; }
 .row .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row .n small { color: var(--secondary-text-color); margin-left: 6px; }
+.row .n small { color: var(--pt-sub); margin-left: 6px; }
 .row .w { font-variant-numeric: tabular-nums; text-align: right; }
 .row .bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--divider-color); overflow: hidden; }
 .row .bar i { display: block; height: 100%; background: var(--primary-color); }
-.row.rest .n, .row.rest .w { color: var(--secondary-text-color); font-style: italic; }
-.row.rest .bar i { background: var(--secondary-text-color); }
+.row.rest .n, .row.rest .w { color: var(--pt-sub); font-style: italic; }
+.row.rest .bar i { background: var(--pt-sub); }
 .row.neg .w { color: var(--error-color); }
-.row .chev { color: var(--secondary-text-color); margin-left: 4px; }
+.row .chev { color: var(--pt-sub); margin-left: 4px; }
 .warn { color: var(--warning-color); font-size: 13px; margin: 4px 0; }
-.muted { color: var(--secondary-text-color); font-size: 13px; }
+.muted { color: var(--pt-sub); font-size: 13px; }
 `;
 
-class StromnetzCard extends HTMLElement {
+class PowerTreeCard extends HTMLElement {
   static getStubConfig() {
     return { title: "PowerTree" };
   }
@@ -60,7 +60,7 @@ class StromnetzCard extends HTMLElement {
   async load() {
     this._loading = true;
     try {
-      this.desc = await this._hass.callWS({ type: "stromnetz/get" });
+      this.desc = await this._hass.callWS({ type: "powertree/get" });
       this.net = new Net(this.desc.data, this.desc);
     } catch (err) {
       this.error = err.message ?? String(err);
@@ -147,7 +147,7 @@ class StromnetzCard extends HTMLElement {
 }
 
 // Einfacher Editor: Titel, Startknoten, Anzahl
-class StromnetzCardEditor extends HTMLElement {
+class PowerTreeCardEditor extends HTMLElement {
   setConfig(config) {
     this.config = { ...config };
     this.render();
@@ -157,7 +157,7 @@ class StromnetzCardEditor extends HTMLElement {
     this._hass = hass;
     if (!this.desc && !this._loading) {
       this._loading = true;
-      hass.callWS({ type: "stromnetz/get" }).then((d) => { this.desc = d; this.net = new Net(d.data, d); this.render(); }).catch(() => {});
+      hass.callWS({ type: "powertree/get" }).then((d) => { this.desc = d; this.net = new Net(d.data, d); this.render(); }).catch(() => {});
     }
   }
 
@@ -181,10 +181,10 @@ class StromnetzCardEditor extends HTMLElement {
 }
 
 if (!customElements.get("powertree-card")) {
-  customElements.define("powertree-card", StromnetzCard);
-  customElements.define("powertree-card-editor", StromnetzCardEditor);
+  customElements.define("powertree-card", PowerTreeCard);
+  customElements.define("powertree-card-editor", PowerTreeCardEditor);
   // alter Name aus 0.3.0b8/b9, damit bestehende Dashboards weiter gehen
-  customElements.define("stromnetz-card", class extends StromnetzCard {});
-  customElements.define("stromnetz-card-editor", class extends StromnetzCardEditor {});
+  customElements.define("stromnetz-card", class extends PowerTreeCard {});
+  customElements.define("stromnetz-card-editor", class extends PowerTreeCardEditor {});
   (window.customCards ??= []).push({ type: "powertree-card", name: "PowerTree", description: "Leistung eines Knotens und seiner Abgänge, zum Durchklicken", preview: true });
 }

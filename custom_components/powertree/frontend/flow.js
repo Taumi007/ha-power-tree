@@ -6,7 +6,7 @@ const H = 58;
 const GAP = 76;
 const PITCH = 70;
 const GRID_H = H + 3 * 24 + 30;
-const COLLAPSE_KEY = "stromnetz.collapsed";
+const COLLAPSE_KEY = "powertree.collapsed";
 
 function loadCollapsed() {
   try {
@@ -137,7 +137,7 @@ export class FlowView {
   // Gliederung unter dem Netzanschluss: je Kasten und Phase oder nur je Kasten
   get groupMode() {
     try {
-      return localStorage.getItem("stromnetz.flowgroup") ?? "phase";
+      return localStorage.getItem("powertree.flowgroup") ?? "phase";
     } catch {
       return this._groupMode ?? "phase";
     }
@@ -146,7 +146,7 @@ export class FlowView {
   set groupMode(v) {
     this._groupMode = v;
     try {
-      localStorage.setItem("stromnetz.flowgroup", v);
+      localStorage.setItem("powertree.flowgroup", v);
     } catch {
       /* ohne Speicher */
     }
@@ -160,7 +160,7 @@ export class FlowView {
   // nächsten sichtbaren Knoten darüber
   get showPass() {
     try {
-      return localStorage.getItem("stromnetz.passthrough") === "show";
+      return localStorage.getItem("powertree.passthrough") === "show";
     } catch {
       return !!this._showPass;
     }
@@ -169,7 +169,7 @@ export class FlowView {
   setShowPass(v) {
     this._showPass = v;
     try {
-      localStorage.setItem("stromnetz.passthrough", v ? "show" : "hide");
+      localStorage.setItem("powertree.passthrough", v ? "show" : "hide");
     } catch {
       /* ohne Speicher */
     }
@@ -290,7 +290,7 @@ export class FlowView {
   // Mausrad: zoomen oder verschieben (pro Browser gespeichert)
   get wheelMode() {
     try {
-      return localStorage.getItem("stromnetz.wheel") ?? "zoom";
+      return localStorage.getItem("powertree.wheel") ?? "zoom";
     } catch {
       return "zoom";
     }
@@ -298,7 +298,7 @@ export class FlowView {
 
   set wheelMode(v) {
     try {
-      localStorage.setItem("stromnetz.wheel", v);
+      localStorage.setItem("powertree.wheel", v);
     } catch {
       /* ohne Speicher gilt die Einstellung bis zum Neuladen nicht */
     }

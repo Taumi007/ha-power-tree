@@ -59,7 +59,7 @@ def _describe(hass: HomeAssistant, entry, data: dict) -> dict[str, Any]:
             "areas": areas, "floors": floors}
 
 
-@websocket_api.websocket_command({vol.Required("type"): "stromnetz/get"})
+@websocket_api.websocket_command({vol.Required("type"): "powertree/get"})
 @callback
 def ws_get(hass: HomeAssistant, connection, msg) -> None:
     entry = _entry(hass)
@@ -69,7 +69,7 @@ def ws_get(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], _describe(hass, entry, entry.runtime_data.data))
 
 
-@websocket_api.websocket_command({vol.Required("type"): "stromnetz/validate", vol.Required("data"): dict})
+@websocket_api.websocket_command({vol.Required("type"): "powertree/validate", vol.Required("data"): dict})
 @callback
 def ws_validate(hass: HomeAssistant, connection, msg) -> None:
     entry = _entry(hass)
@@ -80,7 +80,7 @@ def ws_validate(hass: HomeAssistant, connection, msg) -> None:
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required("type"): "stromnetz/save", vol.Required("data"): dict})
+@websocket_api.websocket_command({vol.Required("type"): "powertree/save", vol.Required("data"): dict})
 @websocket_api.async_response
 async def ws_save(hass: HomeAssistant, connection, msg) -> None:
     entry = _entry(hass)
@@ -120,7 +120,7 @@ def _structure(data: dict) -> Any:
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({
-    vol.Required("type"): "stromnetz/patch_nodes",
+    vol.Required("type"): "powertree/patch_nodes",
     vol.Optional("add", default=[]): [dict],
     vol.Optional("update", default={}): {str: dict},
     vol.Optional("remove", default=[]): [str],
@@ -164,7 +164,7 @@ async def ws_patch_nodes(hass: HomeAssistant, connection, msg) -> None:
     await _store(hass, connection, msg, entry, normalize(data), brief=msg["brief"])
 
 
-@websocket_api.websocket_command({vol.Required("type"): "stromnetz/export_yaml"})
+@websocket_api.websocket_command({vol.Required("type"): "powertree/export_yaml"})
 @callback
 def ws_export(hass: HomeAssistant, connection, msg) -> None:
     entry = _entry(hass)
@@ -175,7 +175,7 @@ def ws_export(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], {"yaml": text})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "stromnetz/shelly"})
+@websocket_api.websocket_command({vol.Required("type"): "powertree/shelly"})
 @callback
 def ws_shelly(hass: HomeAssistant, connection, msg) -> None:
     """Shelly-Geräte aus HA mit Kanälen (Schalter, Leistung) und noch nicht eingerichtete Funde."""
@@ -185,7 +185,7 @@ def ws_shelly(hass: HomeAssistant, connection, msg) -> None:
 
 
 @callback
-@websocket_api.websocket_command({vol.Required("type"): "stromnetz/analyse", vol.Optional("days", default=7): vol.All(int, vol.Range(min=1, max=31))})
+@websocket_api.websocket_command({vol.Required("type"): "powertree/analyse", vol.Optional("days", default=7): vol.All(int, vol.Range(min=1, max=31))})
 @websocket_api.async_response
 async def ws_analyse(hass: HomeAssistant, connection, msg) -> None:
     """Energie, Mittel, Spitze und Grundlast aller Zähler und PowerTree-Sensoren aus der Statistik."""

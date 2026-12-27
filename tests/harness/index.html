@@ -15,11 +15,11 @@
     --secondary-text-color: #727272; --divider-color: rgba(0,0,0,.12); --app-header-background-color: #ffffff;
   }
   html, body { margin: 0; height: 100%; background: var(--primary-background-color); }
-  stromnetz-panel { display: flex; height: 100vh; }
+  powertree-panel { display: flex; height: 100vh; }
 </style>
 </head>
 <body>
-<stromnetz-panel></stromnetz-panel>
+<powertree-panel></powertree-panel>
 <script type="module">
   if (location.hash === "#light") document.documentElement.classList.add("light");
   const [desc, states] = await Promise.all([fetch(new URLSearchParams(location.search).get("desc") ?? "desc.json").then((r) => r.json()), fetch(new URLSearchParams(location.search).get("states") ?? "states.json").then((r) => r.json())]);
@@ -29,11 +29,11 @@
     states,
     callWS: async (msg) => {
       window.calls.push(msg);
-      if (msg.type === "stromnetz/get") return structuredClone(desc);
-      if (msg.type === "stromnetz/validate") return { ...structuredClone(desc), data: msg.data };
-      if (msg.type === "stromnetz/save") return { saved: true, ...structuredClone(desc), data: msg.data };
-      if (msg.type === "stromnetz/export_yaml") return { yaml: "# Export\n" };
-      if (msg.type === "stromnetz/shelly") return fetch("shelly.json").then((r) => r.json());
+      if (msg.type === "powertree/get") return structuredClone(desc);
+      if (msg.type === "powertree/validate") return { ...structuredClone(desc), data: msg.data };
+      if (msg.type === "powertree/save") return { saved: true, ...structuredClone(desc), data: msg.data };
+      if (msg.type === "powertree/export_yaml") return { yaml: "# Export\n" };
+      if (msg.type === "powertree/shelly") return fetch("shelly.json").then((r) => r.json());
       if (msg.type === "history/history_during_period") {
         // erfundener Verlauf: nachts weniger, abends mehr
         const hr = new Date(msg.start_time).getHours();
@@ -43,7 +43,7 @@
           return [e, [{ s: Number.isFinite(w) ? String((w * f).toFixed(1)) : (hass.states[e]?.state ?? "unavailable") }]];
         }));
       }
-      if (msg.type === "stromnetz/analyse") {
+      if (msg.type === "powertree/analyse") {
         // erfundene Statistik aus den aktuellen Werten: Mittel = Wert, Grundlast 20–60 %, Spitze 1,5–4×
         const stats = {};
         let i = 0;
@@ -55,13 +55,13 @@
         }
         return { days: msg.days, start: "", end: "", stats };
       }
-      if (msg.type === "stromnetz/import_yaml") return { data: structuredClone(desc.data), notes: [] };
+      if (msg.type === "powertree/import_yaml") return { data: structuredClone(desc.data), notes: [] };
       throw new Error("unbekannt " + msg.type);
     },
     callService: (d, s, data) => window.calls.push({ d, s, data }),
   };
-  await import("../../custom_components/stromnetz/frontend/stromnetz-panel.js");
-  const el = document.querySelector("stromnetz-panel");
+  await import("../../custom_components/powertree/frontend/powertree-panel.js");
+  const el = document.querySelector("powertree-panel");
   el.hass = hass;
   window.panel = el;
   // Live-Werte simulieren

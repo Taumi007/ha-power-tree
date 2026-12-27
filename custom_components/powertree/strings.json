@@ -4,6 +4,10 @@
       "user": {
         "title": "PowerTree einrichten",
         "description": "Legt ein leeres Netz an. Kästen, Sicherungen und Zähler pflegst du danach im Panel »PowerTree«."
+      },
+      "migrate": {
+        "title": "PowerTree einrichten",
+        "description": "Es gibt noch eine Installation aus der Zeit als »Stromnetz«. PowerTree übernimmt Netz, Einstellungen, Geräte und Sensoren samt Verlauf und Statistik; der alte Eintrag wird danach entfernt."
       }
     },
     "abort": {

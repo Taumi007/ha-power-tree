@@ -13,7 +13,17 @@ import { GRID, KIND_LABEL, MDI, PHASES, PHASE_LABEL, clone, debounce, fireMoreIn
 const TABS = [["flow", "Fluss"], ["cabinet", "Schaltschrank"], ["balance", "Bilanz"], ["analyse", "Analyse"], ["data", "Daten"]];
 const LABEL_PREFIX = { breaker: "F", rcbo: "F", rcd: "FI", relay: "K", meter: "P", other: "Z" };
 
-class StromnetzPanel extends HTMLElement {
+// Ansichts-Einstellungen aus der Zeit als »Stromnetz« übernehmen
+try {
+  for (const k of Object.keys(localStorage)) {
+    if (!k.startsWith("stromnetz.")) continue;
+    const n = `powertree.${k.slice(10)}`;
+    if (localStorage.getItem(n) === null) localStorage.setItem(n, localStorage.getItem(k));
+    localStorage.removeItem(k);
+  }
+} catch { /* kein localStorage */ }
+
+class PowerTreePanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -136,7 +146,7 @@ class StromnetzPanel extends HTMLElement {
   async load() {
     this.renderShell();
     try {
-      this.desc = await this.hass.callWS({ type: "stromnetz/get" });
+      this.desc = await this.hass.callWS({ type: "powertree/get" });
     } catch (err) {
       this.main.replaceChildren(h("p", { class: "empty" }, `PowerTree konnte nicht geladen werden: ${err.message ?? err}`));
       return;
@@ -157,7 +167,7 @@ class StromnetzPanel extends HTMLElement {
 
   async revalidate() {
     try {
-      const res = await this.hass.callWS({ type: "stromnetz/validate", data: this.data });
+      const res = await this.hass.callWS({ type: "powertree/validate", data: this.data });
       this.desc = { ...this.desc, ...res, data: this.desc.data };
       this.net = new Net(this.data, this.desc);
       this.renderView();
@@ -184,7 +194,7 @@ class StromnetzPanel extends HTMLElement {
   async save() {
     this.saveBtn.disabled = true;
     try {
-      const res = await this.hass.callWS({ type: "stromnetz/save", data: this.data });
+      const res = await this.hass.callWS({ type: "powertree/save", data: this.data });
       this.desc = res;
       if (res.saved) {
         this.data = clone(res.data);
@@ -203,7 +213,7 @@ class StromnetzPanel extends HTMLElement {
   async reloadDesc() {
     if (this.dirty) return;
     try {
-      this.desc = await this.hass.callWS({ type: "stromnetz/get" });
+      this.desc = await this.hass.callWS({ type: "powertree/get" });
       this.data = clone(this.desc.data);
       this.net = new Net(this.data, this.desc);
       this.renderView();
@@ -1142,13 +1152,13 @@ class StromnetzPanel extends HTMLElement {
     this.closeMenu();
     const s = this.data.settings;
     let sel;
-    try { sel = JSON.parse(localStorage.getItem("stromnetz.labelsel") ?? "null"); } catch { sel = null; }
+    try { sel = JSON.parse(localStorage.getItem("powertree.labelsel") ?? "null"); } catch { sel = null; }
     if (!sel || preselect) sel = {};
     const rowsOf = (cab) => [...new Set(this.data.modules.filter((m) => m.cabinet === cab.id && m.row !== null && !m.mount).map((m) => m.row))].sort((a, b) => a - b);
     if (preselect) { const cab = this.data.cabinets.find((c) => c.id === preselect); if (cab) sel[cab.id] = rowsOf(cab); }
     let orientation = "auto", calib = false;
     const summary = h("div", { class: "muted" });
-    const save = () => { try { localStorage.setItem("stromnetz.labelsel", JSON.stringify(sel)); } catch { /* egal */ } };
+    const save = () => { try { localStorage.setItem("powertree.labelsel", JSON.stringify(sel)); } catch { /* egal */ } };
     const update = () => {
       const n = Object.values(sel).reduce((a, r) => a + r.length, 0);
       if (!n && !calib) { summary.textContent = "Nichts ausgewählt."; return; }
@@ -1238,7 +1248,7 @@ class StromnetzPanel extends HTMLElement {
     // Zwischenspeicher; nach 10 Minuten automatisch neu (das Panel bleibt in der App lange geladen)
     if (!force && this.shelly && Date.now() - this.shelly.t < 600000) return this.shelly;
     try {
-      const res = await this.hass.callWS({ type: "stromnetz/shelly" });
+      const res = await this.hass.callWS({ type: "powertree/shelly" });
       const byEntity = new Map();
       for (const d of res.devices) for (const c of d.channels) for (const e of [c.switch, c.power]) if (e) byEntity.set(e, { dev: d, ch: c });
       this.shelly = { ...res, t: Date.now(), byEntity, byId: new Map(res.devices.map((d) => [d.device_id, d])) };
@@ -1388,12 +1398,12 @@ class StromnetzPanel extends HTMLElement {
   // Daten-Tab: alle Shelly-Geräte aus HA mit Zuordnung, plus im Netzwerk gefundene
   // Daten-Tab: Shelly-Geräte aus HA (zwischengespeichert), gruppiert nach Aktion, Bereich oder Modell
   get shellyGroup() {
-    try { return localStorage.getItem("stromnetz.shellygroup") ?? "action"; } catch { return this._shellyGroup ?? "action"; }
+    try { return localStorage.getItem("powertree.shellygroup") ?? "action"; } catch { return this._shellyGroup ?? "action"; }
   }
 
   set shellyGroup(v) {
     this._shellyGroup = v;
-    try { localStorage.setItem("stromnetz.shellygroup", v); } catch { /* ohne Speicher */ }
+    try { localStorage.setItem("powertree.shellygroup", v); } catch { /* ohne Speicher */ }
   }
 
   shellySection() {
@@ -1467,8 +1477,8 @@ class StromnetzPanel extends HTMLElement {
   // Daten › Knoten: alle Knoten mit Zuordnung (Area/Topf), filter- und gruppierbar
   nodesSection() {
     const box = h("section", { class: "card-box nodes-box" });
-    const load = (k, def) => { try { const v = localStorage.getItem(`stromnetz.nodes.${k}`); return v === null ? def : JSON.parse(v); } catch { return def; } };
-    const store = (k, v) => { try { localStorage.setItem(`stromnetz.nodes.${k}`, JSON.stringify(v)); } catch { /* ohne Speicher */ } };
+    const load = (k, def) => { try { const v = localStorage.getItem(`powertree.nodes.${k}`); return v === null ? def : JSON.parse(v); } catch { return def; } };
+    const store = (k, v) => { try { localStorage.setItem(`powertree.nodes.${k}`, JSON.stringify(v)); } catch { /* ohne Speicher */ } };
     const st = this._nodesState ??= { kinds: new Set(load("kinds", [])), only: load("only", false), group: load("group", "area"), sort: load("sort", "addr"), q: "" };
     this.nodesLive = [];
     const coll = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
@@ -1984,7 +1994,7 @@ class StromnetzPanel extends HTMLElement {
     const limits = Object.values(this.desc.limits ?? {});
     return h("section", { class: "card-box" }, h("h3", {}, "Benachrichtigungen"),
       h("p", { class: "muted" }, `Überwacht ${limits.filter((l) => l.quelle === "sicherung").length} Sicherungen (Nennstrom × 230 V) und ${limits.filter((l) => l.quelle === "knoten").length} Knoten mit eigener Leistungsgrenze. `
-        + "Jeder Fall erscheint als HA-Benachrichtigung, verschwindet von selbst wieder und löst das Ereignis »stromnetz_alarm« für eigene Automationen aus."),
+        + "Jeder Fall erscheint als HA-Benachrichtigung, verschwindet von selbst wieder und löst das Ereignis »powertree_alarm« für eigene Automationen aus."),
       check("enabled", "Überlast melden"),
       numField("breaker_pct", "Grenze einer Sicherung (% vom Nennstrom)", "100 % = z. B. 3680 W bei 16 A. Eigene Grenzen je Knoten in dessen Eigenschaften.", 100),
       numField("delay", "Mindestdauer (Sekunden)", "So lange muss die Grenze überschritten sein, damit kurze Anlaufspitzen nicht melden.", 60),
@@ -2009,9 +2019,9 @@ class StromnetzPanel extends HTMLElement {
     const pots = Object.entries(this.data.pots ?? {});
     const floors = Object.entries(this.desc.floors ?? {});
     let sub;
-    try { sub = localStorage.getItem("stromnetz.datatab") ?? "nodes"; } catch { sub = this._dataTab ?? "nodes"; }
+    try { sub = localStorage.getItem("powertree.datatab") ?? "nodes"; } catch { sub = this._dataTab ?? "nodes"; }
     const subtabs = h("div", { class: "subtabs" }, ...[["nodes", "Knoten"], ["shelly", "Shelly-Geräte"], ["settings", "Einstellungen"]].map(([k, l]) =>
-      h("button", { class: `chip${sub === k ? " active" : ""}`, onclick: () => { this._dataTab = k; try { localStorage.setItem("stromnetz.datatab", k); } catch { /* ohne Speicher */ } this.renderView(); } }, l)));
+      h("button", { class: `chip${sub === k ? " active" : ""}`, onclick: () => { this._dataTab = k; try { localStorage.setItem("powertree.datatab", k); } catch { /* ohne Speicher */ } this.renderView(); } }, l)));
     if (sub === "nodes") return h("div", { class: "datapage" }, subtabs, this.nodesSection());
     if (sub === "shelly") return h("div", { class: "datapage" }, subtabs, this.shellySection());
     return h("div", { class: "datapage" },
@@ -2020,13 +2030,13 @@ class StromnetzPanel extends HTMLElement {
         h("p", { class: "muted" }, "Gespeicherter Stand als YAML, z. B. für Backup oder Git."),
         h("div", { class: "row" },
           h("button", { class: "btn", onclick: async () => {
-            const res = await this.hass.callWS({ type: "stromnetz/export_yaml" });
+            const res = await this.hass.callWS({ type: "powertree/export_yaml" });
             out.value = res.yaml;
             out.hidden = false;
           } }, "Anzeigen"),
           h("button", { class: "btn", onclick: async () => {
-            const res = await this.hass.callWS({ type: "stromnetz/export_yaml" });
-            const a = h("a", { href: URL.createObjectURL(new Blob([res.yaml], { type: "text/yaml" })), download: "stromnetz-export.yaml" });
+            const res = await this.hass.callWS({ type: "powertree/export_yaml" });
+            const a = h("a", { href: URL.createObjectURL(new Blob([res.yaml], { type: "text/yaml" })), download: "powertree-export.yaml" });
             a.click();
             setTimeout(() => URL.revokeObjectURL(a.href), 1000);
           } }, "Herunterladen")),
@@ -2067,4 +2077,4 @@ class StromnetzPanel extends HTMLElement {
   }
 }
 
-if (!customElements.get("stromnetz-panel")) customElements.define("stromnetz-panel", StromnetzPanel);
+if (!customElements.get("powertree-panel")) customElements.define("powertree-panel", PowerTreePanel);

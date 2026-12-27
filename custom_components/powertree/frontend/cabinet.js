@@ -24,7 +24,7 @@ export class CabinetView {
   // ── Zoom: Pinch (Touch), ⌘/Strg + Rad, Knöpfe ────────────────────────────
   loadZoom() {
     try {
-      const z = parseFloat(localStorage.getItem("stromnetz.cabzoom"));
+      const z = parseFloat(localStorage.getItem("powertree.cabzoom"));
       return Number.isFinite(z) ? z : null;
     } catch {
       return null;
@@ -50,7 +50,7 @@ export class CabinetView {
     sc.scrollTop += br2.top + py * z - (ay + r.top);
     if (this.zoomLabel) this.zoomLabel.textContent = `${Math.round(z * 100)} %`;
     try {
-      localStorage.setItem("stromnetz.cabzoom", String(z));
+      localStorage.setItem("powertree.cabzoom", String(z));
     } catch {
       /* ohne Speicher */
     }

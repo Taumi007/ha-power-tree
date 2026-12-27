@@ -1,4 +1,4 @@
-"""Integrationstest: Fehlbetrag am Sonstiges-Sensor, Überlast-Meldung, stromnetz/patch_nodes.
+"""Integrationstest: Fehlbetrag am Sonstiges-Sensor, Überlast-Meldung, powertree/patch_nodes.
 
     uv venv && uv pip install pytest-homeassistant-custom-component
     pytest tests/ha
@@ -10,7 +10,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 
 DATA = {
     "version": 1,
-    "settings": {"prefix": "stromnetz_", "write_interval": 0,
+    "settings": {"prefix": "powertree_", "write_interval": 0,
                  "alerts": {"enabled": True, "delay": 0, "negative": True, "tolerance": 10}},
     "grid": {"name": "Netz", "pot": None, "phases": {}},
     "pots": {"haus": {"name": "Haus", "floor": None}},
@@ -25,14 +25,14 @@ DATA = {
 
 
 async def _setup(hass: HomeAssistant, hass_storage):
-    hass_storage["stromnetz"] = {"version": 1, "key": "stromnetz", "data": DATA}
+    hass_storage["powertree"] = {"version": 1, "key": "powertree", "data": DATA}
     hass.states.async_set("sensor.f1", "100")
     hass.states.async_set("sensor.dose", "50")
-    entry = MockConfigEntry(domain="stromnetz", title="PowerTree")
+    entry = MockConfigEntry(domain="powertree", title="PowerTree")
     entry.add_to_hass(hass)
     # Panel braucht das echte Frontend-Paket, das im Test fehlt
     hass.config.components.update({"frontend", "panel_custom"})
-    with patch("custom_components.stromnetz._register_panel"):
+    with patch("custom_components.powertree._register_panel"):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     return entry
@@ -45,7 +45,7 @@ def _rest(hass):
 
 async def test_fehlbetrag_und_ueberlast(hass: HomeAssistant, hass_storage) -> None:
     await _setup(hass, hass_storage)
-    events = async_capture_events(hass, "stromnetz_alarm")
+    events = async_capture_events(hass, "powertree_alarm")
     assert float(_rest(hass).state) == 50.0
     assert "fehlbetrag" not in _rest(hass).attributes
 
@@ -77,7 +77,7 @@ async def test_fehlbetrag_und_ueberlast(hass: HomeAssistant, hass_storage) -> No
 async def test_patch_nodes(hass: HomeAssistant, hass_storage, hass_ws_client) -> None:
     await _setup(hass, hass_storage)
     ws = await hass_ws_client(hass)
-    await ws.send_json({"id": 1, "type": "stromnetz/patch_nodes",
+    await ws.send_json({"id": 1, "type": "powertree/patch_nodes",
                         "add": [{"id": "lampe", "parent": "dose", "kind": "appliance", "meter": "sensor.lampe"}],
                         "update": {"dose": {"name": "Steckdose Nord"}}})
     res = await ws.receive_json()
@@ -85,17 +85,17 @@ async def test_patch_nodes(hass: HomeAssistant, hass_storage, hass_ws_client) ->
     assert res["result"]["saved"] and not res["result"]["errors"]
     assert "data" not in res["result"]
     await hass.async_block_till_done()
-    await ws.send_json({"id": 2, "type": "stromnetz/patch_nodes", "remove": ["dose"]})
+    await ws.send_json({"id": 2, "type": "powertree/patch_nodes", "remove": ["dose"]})
     res = await ws.receive_json()
     assert res["success"], res
     assert res["result"]["saved"]
-    await ws.send_json({"id": 3, "type": "stromnetz/get"})
+    await ws.send_json({"id": 3, "type": "powertree/get"})
     res = await ws.receive_json()
     nodes = {n["id"]: n for n in res["result"]["data"]["nodes"]}
     assert "dose" not in nodes and nodes["lampe"]["parent"] == "f1"
     assert res["result"]["limits"]["f1"]["limit"] == 2300
     # Fehler: doppelter Zähler wird nicht gespeichert
-    await ws.send_json({"id": 4, "type": "stromnetz/patch_nodes",
+    await ws.send_json({"id": 4, "type": "powertree/patch_nodes",
                         "add": [{"id": "x", "parent": "f1", "kind": "appliance", "meter": "sensor.lampe"}]})
     res = await ws.receive_json()
     assert res["result"]["saved"] is False and res["result"]["errors"]
@@ -145,14 +145,14 @@ async def test_zaehlerpruefung(hass: HomeAssistant, hass_storage) -> None:
         await _setup(hass, hass_storage)
     finally:
         DATA = saved
-    events = async_capture_events(hass, "stromnetz_alarm")
-    health = hass.states.get("sensor.stromnetz_zaehlerpruefung")
+    events = async_capture_events(hass, "powertree_alarm")
+    health = hass.states.get("sensor.powertree_zaehlerpruefung")
     assert health.state == "0" and health.attributes["geprueft"] == 2
 
     # Zähler der Sicherung zeigt 0 W, die Steckdose darunter 50 W
     hass.states.async_set("sensor.f1", "0")
     await hass.async_block_till_done()
-    health = hass.states.get("sensor.stromnetz_zaehlerpruefung")
+    health = hass.states.get("sensor.powertree_zaehlerpruefung")
     assert health.state == "1"
     assert health.attributes["probleme"][0] | {"seit": None} == {
         "zaehler": "sensor.f1", "knoten": "f1", "name": "f1", "adresse": "HV-F1", "fehler": "null",
@@ -163,12 +163,12 @@ async def test_zaehlerpruefung(hass: HomeAssistant, hass_storage) -> None:
     hass.states.async_set("sensor.f1", "60")
     hass.states.async_set("sensor.dose", "unavailable")
     await hass.async_block_till_done()
-    probs = hass.states.get("sensor.stromnetz_zaehlerpruefung").attributes["probleme"]
+    probs = hass.states.get("sensor.powertree_zaehlerpruefung").attributes["probleme"]
     assert [(p["zaehler"], p["fehler"]) for p in probs] == [("sensor.dose", "offline")]
 
     hass.states.async_set("sensor.dose", "20")
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.stromnetz_zaehlerpruefung").state == "0"
+    assert hass.states.get("sensor.powertree_zaehlerpruefung").state == "0"
     assert any(e.data["art"] == "zaehler" and e.data["zaehler"] == "sensor.dose" and not e.data["aktiv"] for e in events)
 
 
@@ -186,19 +186,19 @@ async def test_sicherung_ausgeloest(hass: HomeAssistant, hass_storage) -> None:
         await _setup(hass, hass_storage)
     finally:
         DATA = saved
-    events = async_capture_events(hass, "stromnetz_alarm")
-    assert hass.states.get("sensor.stromnetz_zaehlerpruefung").attributes["sicherungen"] == 1
+    events = async_capture_events(hass, "powertree_alarm")
+    assert hass.states.get("sensor.powertree_zaehlerpruefung").attributes["sicherungen"] == 1
 
     hass.states.async_set("sensor.dose", "unavailable")
     hass.states.async_set("switch.lampe", "unavailable")
     await hass.async_block_till_done()
-    probs = hass.states.get("sensor.stromnetz_zaehlerpruefung").attributes["probleme"]
+    probs = hass.states.get("sensor.powertree_zaehlerpruefung").attributes["probleme"]
     assert [(p["knoten"], p["fehler"]) for p in probs] == [("f1", "ausgeloest")]
     assert any(e.data["art"] == "ausgeloest" and e.data["aktiv"] for e in events)
 
     hass.states.async_set("switch.lampe", "on")
     await hass.async_block_till_done()
-    probs = hass.states.get("sensor.stromnetz_zaehlerpruefung").attributes["probleme"]
+    probs = hass.states.get("sensor.powertree_zaehlerpruefung").attributes["probleme"]
     assert [(p["knoten"], p["fehler"]) for p in probs] == [("dose", "offline")]
 
 
@@ -218,16 +218,16 @@ async def test_wartezeit(hass: HomeAssistant, hass_storage) -> None:
         await _setup(hass, hass_storage)
     finally:
         DATA = saved
-    events = async_capture_events(hass, "stromnetz_alarm")
+    events = async_capture_events(hass, "powertree_alarm")
 
     hass.states.async_set("sensor.f1", "0")
     hass.states.async_set("sensor.dose", "600")  # über der Grenze von 500 W
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.stromnetz_zaehlerpruefung").state == "0"
+    assert hass.states.get("sensor.powertree_zaehlerpruefung").state == "0"
     assert not events
 
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert hass.states.get("sensor.stromnetz_zaehlerpruefung").state == "1"
+    assert hass.states.get("sensor.powertree_zaehlerpruefung").state == "1"
     arten = {e.data["art"] for e in events if e.data["aktiv"]}
     assert {"zaehler", "ueberlast"} <= arten

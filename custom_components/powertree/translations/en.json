@@ -4,6 +4,10 @@
       "user": {
         "title": "Set up PowerTree",
         "description": "Creates an empty grid. Add cabinets, breakers and meters afterwards in the PowerTree panel."
+      },
+      "migrate": {
+        "title": "Set up PowerTree",
+        "description": "An installation from the time as »Stromnetz« was found. PowerTree takes over the grid, settings, devices and sensors including history and statistics; the old entry is removed afterwards."
       }
     },
     "abort": {

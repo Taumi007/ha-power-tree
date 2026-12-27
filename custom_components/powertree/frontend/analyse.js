@@ -1,5 +1,5 @@
 // Analyse: Energie und Kosten, Grundlast, Stromfresser, Messpunkt-Vorschläge, Sicherungs-Auslastung,
-// Phasen-Schieflast. Daten: stromnetz/analyse (Stundenwerte der Recorder-Statistik).
+// Phasen-Schieflast. Daten: powertree/analyse (Stundenwerte der Recorder-Statistik).
 import { PHASES, PHASE_LABEL, fmtW, h } from "./util.js";
 import { flowSankey, flowTree } from "./flowsankey.js";
 
@@ -16,7 +16,7 @@ const pct = (v) => (v == null ? "–" : `${Math.round(v * 100)} %`);
 export class AnalyseView {
   constructor(panel) {
     this.p = panel;
-    this.days = Number(localStorage.getItem("stromnetz.analyse.days")) || 7;
+    this.days = Number(localStorage.getItem("powertree.analyse.days")) || 7;
     this.result = null;
     this.loading = false;
     this.error = null;
@@ -35,7 +35,7 @@ export class AnalyseView {
     this.error = null;
     this.render();
     try {
-      this.result = await this.p.hass.callWS({ type: "stromnetz/analyse", days: this.days });
+      this.result = await this.p.hass.callWS({ type: "powertree/analyse", days: this.days });
     } catch (err) {
       this.error = err.message ?? String(err);
     }
@@ -53,7 +53,7 @@ export class AnalyseView {
     const p = this.p;
     const seg = h("div", { class: "segment an-seg" }, ...RANGES.map(([d, l]) => h("button", {
       class: this.days === d ? "active" : "",
-      onclick: () => { this.days = d; localStorage.setItem("stromnetz.analyse.days", d); this.load(); },
+      onclick: () => { this.days = d; localStorage.setItem("powertree.analyse.days", d); this.load(); },
     }, l)));
     const head = h("div", { class: "row an-head" }, h("h3", { class: "grow" }, "Analyse"), seg,
       h("span", { class: "muted small" }, `Strompreis ${(this.price * 100).toFixed(1).replace(".", ",")} ct/kWh (Daten → Einstellungen)`),

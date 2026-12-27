@@ -6,7 +6,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: [custom_components/stromnetz/manifest.json, CHANGELOG.md, .github/workflows/release.yml]
+    paths: [custom_components/powertree/manifest.json, CHANGELOG.md, .github/workflows/release.yml]
   workflow_dispatch:
 
 permissions:
@@ -20,7 +20,7 @@ jobs:
 
       - name: Version lesen
         id: v
-        run: echo "version=$(jq -r .version custom_components/stromnetz/manifest.json)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(jq -r .version custom_components/powertree/manifest.json)" >> "$GITHUB_OUTPUT"
 
       - name: Release anlegen, falls die Version neu ist
         env:

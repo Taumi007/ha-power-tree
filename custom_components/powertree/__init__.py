@@ -23,6 +23,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (DOMAIN, PANEL_ELEMENT, PANEL_URL, STATIC_URL, STORAGE_KEY,
                     STORAGE_VERSION)
+from .migrate import MIGRATE_KEY, async_move_registry
 from .model import Netz, empty, normalize
 from .websocket import async_register_commands
 
@@ -38,7 +39,7 @@ class FrontendView(HomeAssistantView):
     sich nur beim Start)."""
 
     url = STATIC_URL + "/{version}/{filename:.+}"
-    name = "stromnetz:frontend"
+    name = "powertree:frontend"
     requires_auth = False
 
     async def get(self, request: web.Request, version: str, filename: str) -> web.StreamResponse:
@@ -64,7 +65,7 @@ class Runtime:
         return Netz(data, areas, floors, self_use_map(hass, data))
 
 
-type StromnetzConfigEntry = ConfigEntry[Runtime]
+type PowerTreeConfigEntry = ConfigEntry[Runtime]
 
 
 def registries(hass: HomeAssistant) -> tuple[dict, dict]:
@@ -80,7 +81,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: PowerTreeConfigEntry) -> bool:
+    if entry.data.get(MIGRATE_KEY):
+        await async_move_registry(hass, entry)
     store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
     data = await store.async_load()
     if data is None:
@@ -96,7 +99,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: StromnetzConfigEntry) ->
     return True
 
 
-def _watch_registry(hass: HomeAssistant, entry: StromnetzConfigEntry) -> None:
+def _watch_registry(hass: HomeAssistant, entry: PowerTreeConfigEntry) -> None:
     """Neue, entfernte oder umbenannte Eigenverbrauchs-Sensoren (Shelly Manager) laden die Sensoren neu."""
     from .shelly import SELF_USE_PLATFORM
 
@@ -120,11 +123,11 @@ def _watch_registry(hass: HomeAssistant, entry: StromnetzConfigEntry) -> None:
     entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, changed))
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: StromnetzConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: PowerTreeConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
-async def async_remove_entry(hass: HomeAssistant, entry: StromnetzConfigEntry) -> None:
+async def async_remove_entry(hass: HomeAssistant, entry: PowerTreeConfigEntry) -> None:
     frontend.async_remove_panel(hass, PANEL_URL)
     await Store(hass, STORAGE_VERSION, STORAGE_KEY).async_remove()
 
@@ -142,7 +145,7 @@ async def _register_panel(hass: HomeAssistant) -> None:
         flags["version"] = await hass.async_add_executor_job(newest)
         flags["base"] = f"{STATIC_URL}/{flags['version']}"
         hass.http.register_view(FrontendView)
-        # Lovelace-Karte »custom:stromnetz-card« auf allen Seiten laden (keine Ressource nötig)
+        # Lovelace-Karte »custom:powertree-card« auf allen Seiten laden (keine Ressource nötig)
         try:
             frontend.add_extra_js_url(hass, f"{flags['base']}/card.js")
         except KeyError:  # Frontend nicht geladen (z. B. in Tests): Karte fehlt, Panel geht trotzdem
@@ -154,7 +157,7 @@ async def _register_panel(hass: HomeAssistant) -> None:
         hass,
         webcomponent_name=PANEL_ELEMENT,
         frontend_url_path=PANEL_URL,
-        module_url=f"{flags['base']}/stromnetz-panel.js",
+        module_url=f"{flags['base']}/powertree-panel.js",
         sidebar_title="PowerTree",
         sidebar_icon="mdi:transmission-tower",
         require_admin=True,

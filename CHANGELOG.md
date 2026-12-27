@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0b13 (Beta) – Domain powertree
+- **Umbenennung auch technisch:** Domain `powertree`, Ordner `custom_components/powertree`, Panel `/powertree`, WebSocket-Befehle `powertree/…`, Ereignis `powertree_alarm`, Speicher `.storage/powertree`, Zählerprüfung `sensor.powertree_zaehlerpruefung`.
+- **Übernahme:** Beim Hinzufügen von PowerTree wird eine vorhandene Stromnetz-Installation übernommen (Netz, Einstellungen, Geräte, Sensoren mit Verlauf und Statistik), siehe README »Umstieg«.
+- Graue Nebenschrift im Panel und in der Karte heller (das Grau des HA-Themes ist im Dark Mode zu dunkel).
+
 ## 0.3.0b12 (Beta)
 - **Stromlauf-Sankey** im Tab Analyse: Energie des Zeitraums vom Netz durch die Sicherungskästen (in der Reihenfolge, in der sie hintereinander hängen) zu den Räumen bzw. Töpfen. Geräte sind je Kasten und Raum zusammengefasst, kleine Abgänge als »n kleinere«; Sonstiges und Fehlbeträge erscheinen beim Kasten des Zählers. Klick auf einen Kasten öffnet ihn im Schaltschrank.
 

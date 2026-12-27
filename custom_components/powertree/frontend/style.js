@@ -4,10 +4,11 @@ export const STYLE = `
   --sn-bg: var(--primary-background-color);
   --sn-card: var(--card-background-color, var(--ha-card-background));
   --sn-text: var(--primary-text-color);
-  --sn-sub: var(--secondary-text-color);
+  /* Grau des Themes ist im Dark Mode zu dunkel: zur Haupttextfarbe hin aufhellen (im Hellmodus etwas dunkler) */
+  --sn-sub: color-mix(in srgb, var(--secondary-text-color) 55%, var(--primary-text-color));
   --sn-div: var(--divider-color);
   --sn-accent: var(--primary-color);
-  --sn-neutral: var(--disabled-text-color, #8a8f96);
+  --sn-neutral: color-mix(in srgb, var(--disabled-text-color, #8a8f96) 70%, var(--primary-text-color));
   --sn-raised: color-mix(in srgb, var(--sn-card) 88%, var(--sn-text) 12%);
   --sn-hover: color-mix(in srgb, var(--sn-card) 80%, var(--sn-text) 20%);
   --sn-sel: color-mix(in srgb, var(--sn-card) 75%, var(--sn-accent) 25%);

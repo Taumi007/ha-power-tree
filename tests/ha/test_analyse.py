@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 from homeassistant.util import dt as dt_util
 
-from custom_components.stromnetz.analyse import summarize
+from custom_components.powertree.analyse import summarize
 
 
 def test_summarize() -> None:

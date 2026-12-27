@@ -123,7 +123,7 @@ def build() -> dict:
 
     return {
         "version": 1,
-        "settings": {"prefix": "stromnetz_", "name_prefix": "Stromnetz "},
+        "settings": {"prefix": "powertree_", "name_prefix": "Stromnetz "},
         "grid": {"name": "Netzanschluss", "pot": "nicht_zugeordnet", "phases": {
             p: {"id": f"netz_{p.lower()}", "name": f"Netz L{i}", "meter": f"sensor.zaehler_l{i}_leistung"}
             for i, p in enumerate("ABC", start=1)}},
@@ -140,7 +140,7 @@ def build() -> dict:
 
 
 def shelly() -> dict:
-    """Antwort von stromnetz/shelly für das Harness."""
+    """Antwort von powertree/shelly für das Harness."""
     chans = [("Gartenpumpe", "garten"), ("Gartenbeleuchtung", "garten"), ("Markise", "wohnzimmer"), ("Reserve", None)]
     devices = [{
         "device_id": SHELLY_DEV, "name": "Modul K1", "model": "Shelly Pro 4PM", "model_id": "SPSW-104PE16EU",

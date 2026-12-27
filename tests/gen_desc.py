@@ -2,11 +2,11 @@
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml"]
 # ///
-"""Erzeugt Mock-Daten für tests/harness aus dem Beispielhaus: desc.json (wie stromnetz/get),
+"""Erzeugt Mock-Daten für tests/harness aus dem Beispielhaus: desc.json (wie powertree/get),
 states.json und shelly.json."""
 import importlib.util, json, random, sys, types
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "stromnetz"
+ROOT = Path(__file__).resolve().parents[1] / "custom_components" / "powertree"
 pkg = types.ModuleType("sn"); pkg.__path__ = [str(ROOT)]; sys.modules["sn"] = pkg
 for name in ("model",):
     spec = importlib.util.spec_from_file_location(f"sn.{name}", ROOT / f"{name}.py")

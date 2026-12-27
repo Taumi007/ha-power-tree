@@ -1,10 +1,10 @@
 """Benachrichtigungen: Überlast an Sicherungen und Knoten mit Leistungsgrenze, negatives Sonstiges.
 
 Je Fall eine dauerhafte HA-Benachrichtigung (verschwindet von selbst, wenn der Fall vorbei ist),
-optional zusätzlich ein notify-Dienst, und immer ein Ereignis »stromnetz_alarm« für eigene
+optional zusätzlich ein notify-Dienst, und immer ein Ereignis »powertree_alarm« für eigene
 Automationen:
 
-    event_type: stromnetz_alarm
+    event_type: powertree_alarm
     data: {art: ueberlast|negativ|zaehler|ausgeloest, aktiv: true|false, knoten, name, adresse, wert, grenze}
 
 Zählerprüfung (art »zaehler«, zusätzlich »fehler«: offline|null, »zaehler«: entity_id): ein Zähler ist
@@ -30,7 +30,7 @@ from .const import DOMAIN
 from .model import Netz
 
 _LOGGER = logging.getLogger(__name__)
-EVENT = "stromnetz_alarm"
+EVENT = "powertree_alarm"
 # Ende der Überlast erst unter 90 % der Grenze, damit es um die Grenze herum nicht flattert
 HYSTERESIS = 0.9
 

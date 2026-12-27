@@ -7,10 +7,10 @@ ha-card { display: block; background: #1c1c1c; border-radius: 12px; } .grid { di
   const q = new URLSearchParams(location.search);
   const [desc, states] = await Promise.all([fetch(q.get("desc") ?? "desc.json").then((r) => r.json()), fetch(q.get("states") ?? "states.json").then((r) => r.json())]);
   const hass = { states, callWS: async (m) => structuredClone(desc) };
-  await import("../../custom_components/stromnetz/frontend/card.js");
+  await import("../../custom_components/powertree/frontend/card.js");
   for (const cfg of JSON.parse(q.get("cards") ?? '[{"title":"Haus"}]')) {
-    const c = document.createElement("stromnetz-card");
+    const c = document.createElement("powertree-card");
     c.setConfig(cfg); c.hass = hass; document.getElementById("g").append(c);
   }
-  window.cards = [...document.querySelectorAll("stromnetz-card")];
+  window.cards = [...document.querySelectorAll("powertree-card")];
 </script></body></html>

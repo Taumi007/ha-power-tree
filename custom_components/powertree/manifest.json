@@ -1,5 +1,5 @@
 {
-  "domain": "stromnetz",
+  "domain": "powertree",
   "name": "PowerTree",
   "codeowners": [],
   "config_flow": true,
@@ -15,6 +15,6 @@
   "iot_class": "calculated",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.3.0b12",
+  "version": "0.3.0b13",
   "issue_tracker": "https://github.com/Taumi007/ha-power-tree/issues"
 }
