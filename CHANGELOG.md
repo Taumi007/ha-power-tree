@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0
+Erste stabile Version unter dem Namen PowerTree (Domain `powertree`). Enthält alles aus den Betas 0.3.0b1–b16: Eigenverbrauch der Shelly-Geräte, Zählerprüfung, Erkennung ausgelöster Sicherungen, Tab Analyse mit Stromlauf-Sankey, Verlauf in der Flussansicht, Lovelace-Karte `custom:powertree-card` und die Übernahme einer Stromnetz-Installation (siehe README »Umstieg«).
+
 ## 0.3.0b16 (Beta)
 - Umstieg auch mit HA 2026.12 (geänderte Felder gelöschter Geräte); ein Fehler bei der Übernahme verhindert den Start von PowerTree nicht mehr.
 
