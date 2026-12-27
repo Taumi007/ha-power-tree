@@ -74,7 +74,7 @@ MIT – siehe [LICENSE](LICENSE).
 ## Umstieg von „Stromnetz“ (bis 0.3.0b12)
 Bis 0.3.0b12 hieß die Integration „Stromnetz“ (Domain `stromnetz`). HACS installiert den neuen Ordner erst, wenn der alte Eintrag gelöscht ist; damit dabei nichts verloren geht:
 1. Backup anlegen.
-2. In HACS bei PowerTree „Erneut herunterladen“ und als Version den Branch `stromnetz-uebergang` wählen, HA neu starten. Dieser Stand behält beim Löschen das Netz.
+2. Übergangsstand installieren: Er behält beim Löschen das Netz und liegt als Commit `4d3fe28` im Repository (ehemals Branch `stromnetz-uebergang`). Für HACS muss er wieder als Branch bereitgestellt werden, dann in HACS PowerTree mit dieser Version erneut herunterladen und HA neu starten.
 3. Einstellungen → Geräte & Dienste → PowerTree (alter Eintrag) → Löschen. HA hebt Geräte und Sensoren 30 Tage lang zur Wiederherstellung auf.
 4. In HACS PowerTree entfernen und die neueste Version installieren (Ordner `custom_components/powertree`), HA neu starten.
 5. Integration hinzufügen → PowerTree. PowerTree übernimmt Netz und Einstellungen und HA stellt Geräte und Sensoren mit gleicher ID, entity_id, Namen, Bereich und Labels wieder her (Verlauf und Statistik bleiben). Nur `sensor.stromnetz_…` wird zu `sensor.powertree_…`, die Statistik zieht HA mit.
