@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0b14 (Beta)
+- **Umstieg über HACS:** HACS verlangt beim Domainwechsel, den alten Eintrag zu löschen. Mit dem Übergangsstand (Branch `stromnetz-uebergang`) bleibt dabei das Netz erhalten; PowerTree übernimmt es beim Hinzufügen und lässt HA die gelöschten Geräte und Sensoren mit gleicher ID, entity_id, Namen, Bereich und Labels wiederherstellen. Ablauf siehe README »Umstieg«.
+
 ## 0.3.0b13 (Beta) – Domain powertree
 - **Umbenennung auch technisch:** Domain `powertree`, Ordner `custom_components/powertree`, Panel `/powertree`, WebSocket-Befehle `powertree/…`, Ereignis `powertree_alarm`, Speicher `.storage/powertree`, Zählerprüfung `sensor.powertree_zaehlerpruefung`.
 - **Übernahme:** Beim Hinzufügen von PowerTree wird eine vorhandene Stromnetz-Installation übernommen (Netz, Einstellungen, Geräte, Sensoren mit Verlauf und Statistik), siehe README »Umstieg«.

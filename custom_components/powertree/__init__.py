@@ -23,7 +23,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (DOMAIN, PANEL_ELEMENT, PANEL_URL, STATIC_URL, STORAGE_KEY,
                     STORAGE_VERSION)
-from .migrate import MIGRATE_KEY, async_move_registry
+from .migrate import MIGRATE_KEY, async_adopt, async_move_registry, async_rename_old_ids
 from .model import Netz, empty, normalize
 from .websocket import async_register_commands
 
@@ -84,6 +84,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: PowerTreeConfigEntry) -> bool:
     if entry.data.get(MIGRATE_KEY):
         await async_move_registry(hass, entry)
+    else:
+        await async_adopt(hass, entry)
     store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
     data = await store.async_load()
     if data is None:
@@ -95,6 +97,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PowerTreeConfigEntry) ->
 
     await _register_panel(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    async_rename_old_ids(hass, entry)
     _watch_registry(hass, entry)
     return True
 

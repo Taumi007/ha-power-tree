@@ -1,6 +1,12 @@
 """Übernahme einer Installation aus der Zeit als »Stromnetz« (Domain stromnetz, bis 0.3.0b12).
 
-Ablauf beim Einrichten von PowerTree (Einstellungen → Integrationen → PowerTree hinzufügen), wenn es
+Weg A (HACS): HACS installiert den neuen Ordner erst, wenn der alte Eintrag gelöscht ist. Dafür gibt es
+den Übergangsstand (Branch `stromnetz-uebergang`), der beim Löschen den Speicher behält und sich die
+Eintrags-ID merkt. HA hebt die gelöschten Geräte und Entitäten noch 30 Tage auf; `async_adopt`
+schreibt sie beim Einrichten von PowerTree auf die Plattform powertree um, sodass HA sie mit gleicher
+ID, entity_id, Namen, Bereich und Labels wiederherstellt (Verlauf und Statistik bleiben).
+
+Weg B (beide Ordner vorhanden) beim Einrichten von PowerTree (Einstellungen → Integrationen → PowerTree hinzufügen), wenn es
 noch einen stromnetz-Eintrag gibt:
 1. alten Eintrag entladen (falls die alte Integration noch geladen ist),
 2. Speicher `.storage/stromnetz` nach `.storage/powertree` kopieren (Präfixe auf powertree),
@@ -12,6 +18,8 @@ noch einen stromnetz-Eintrag gibt:
 from __future__ import annotations
 
 import logging
+
+import attr
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -25,6 +33,65 @@ _LOGGER = logging.getLogger(__name__)
 
 OLD = "stromnetz"
 MIGRATE_KEY = "migrate_from"
+OLD_ENTRY_KEY = "_entry_id"  # vom Übergangsstand beim Löschen in den alten Speicher geschrieben
+
+
+def _new_prefixes(data: dict) -> None:
+    settings = data.setdefault("settings", {})
+    if settings.get("prefix") == f"{OLD}_":
+        settings["prefix"] = f"{DOMAIN}_"
+    if settings.get("name_prefix") == "Stromnetz ":
+        settings["name_prefix"] = "PowerTree "
+
+
+async def async_adopt(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Weg A: Speicher und gelöschte Registry-Einträge der alten Installation übernehmen."""
+    new_store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+    old_id = None
+    if await new_store.async_load() is None and not hass.config_entries.async_entries(OLD):
+        old_store: Store = Store(hass, STORAGE_VERSION, OLD)
+        if (data := await old_store.async_load()) is not None:
+            old_id = data.pop(OLD_ENTRY_KEY, None)
+            _new_prefixes(data)
+            await new_store.async_save(data)
+            await old_store.async_remove()
+            _LOGGER.warning("PowerTree: Netz aus der Stromnetz-Installation übernommen")
+    ent_reg, dev_reg = er.async_get(hass), dr.async_get(hass)
+    entities = devices = 0
+    for key, old in list(ent_reg.deleted_entities.items()):
+        if old.platform != OLD:
+            continue
+        new_key = (key[0], DOMAIN, key[2])
+        ent_reg.deleted_entities.pop(key)
+        if new_key not in ent_reg.deleted_entities:
+            ent_reg.deleted_entities[new_key] = attr.evolve(
+                old, platform=DOMAIN, config_entry_id=entry.entry_id, orphaned_timestamp=None)
+            entities += 1
+    for old in list(dev_reg.deleted_devices.values()):
+        if not any(d == OLD for d, _ in old.identifiers):
+            continue
+        ids = {(DOMAIN, entry.entry_id if i == old_id else i) if d == OLD else (d, i)
+               for d, i in old.identifiers}
+        dev_reg.deleted_devices[old.id] = attr.evolve(
+            old, identifiers=ids, config_entries={entry.entry_id},
+            config_entries_subentries={entry.entry_id: {None}}, orphaned_timestamp=None)
+        devices += 1
+    if entities or devices:
+        ent_reg.async_schedule_save()
+        dev_reg.async_schedule_save()
+        _LOGGER.warning("PowerTree: %d gelöschte Geräte und %d Entitäten der Stromnetz-Installation "
+                        "zur Wiederherstellung vorgemerkt", devices, entities)
+
+
+def async_rename_old_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """`sensor.stromnetz_*` → `sensor.powertree_*` (HA zieht Verlauf und Statistik mit)."""
+    ent_reg = er.async_get(hass)
+    prefix = f"sensor.{OLD}_"
+    for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+        if ent.entity_id.startswith(prefix):
+            new_id = f"sensor.{DOMAIN}_{ent.entity_id[len(prefix):]}"
+            if ent_reg.async_get(new_id) is None and hass.states.get(new_id) is None:
+                ent_reg.async_update_entity(ent.entity_id, new_entity_id=new_id)
 
 
 async def async_prepare(hass: HomeAssistant) -> str | None:
@@ -41,11 +108,8 @@ async def async_prepare(hass: HomeAssistant) -> str | None:
     if await new_store.async_load() is None:
         data = await Store(hass, STORAGE_VERSION, OLD).async_load()
         if data is not None:
-            settings = data.setdefault("settings", {})
-            if settings.get("prefix") == f"{OLD}_":
-                settings["prefix"] = f"{DOMAIN}_"
-            if settings.get("name_prefix") == "Stromnetz ":
-                settings["name_prefix"] = "PowerTree "
+            data.pop(OLD_ENTRY_KEY, None)
+            _new_prefixes(data)
             await new_store.async_save(data)
     return old.entry_id
 

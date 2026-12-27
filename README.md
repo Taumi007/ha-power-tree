@@ -9,14 +9,6 @@
 
 Die Integration heißt in Home Assistant „PowerTree“ (Domain `powertree`, Panel `/powertree`).
 
-### Umstieg von „Stromnetz“ (bis 0.3.0b12)
-Bis 0.3.0b12 hieß die Integration „Stromnetz“ (Domain `stromnetz`). So geht der Umstieg:
-1. Backup anlegen.
-2. Repository in HACS entfernen und neu hinzufügen (der Ordner heißt jetzt `custom_components/powertree`), installieren, HA neu starten.
-3. Einstellungen → Geräte & Dienste → Integration hinzufügen → PowerTree. PowerTree erkennt die alte Installation und übernimmt Netz, Einstellungen, Geräte und Sensoren mit gleicher entity_id, Verlauf und Statistik; der alte Eintrag wird entfernt. Nur `sensor.stromnetz_…` wird zu `sensor.powertree_…` (z. B. die Zählerprüfung), die Statistik zieht HA mit.
-4. Automationen auf das Ereignis `powertree_alarm` (statt `stromnetz_alarm`) umstellen. Die Karte `custom:stromnetz-card` funktioniert weiter, neu heißt sie `custom:powertree-card`.
-5. Den alten Ordner `custom_components/stromnetz` löschen, falls er noch da ist.
-
 Home-Assistant-Integration, mit der sich die Elektroinstallation eines Hauses dokumentieren lässt: Netzanschluss, Sicherungskästen (auch mehrere Unterverteiler), Hutschienengeräte wie LS, FI oder Shelly Pro, Abgänge, Steckdosen und Geräte. Dazu kommen Zähler und eine Live-Bilanz.
 
 ## Bestandteile
@@ -78,3 +70,12 @@ Hutschienengeräte mit mehreren Kanälen (Shelly Pro 4PM, 3-poliger LS) haben pr
 
 ## Lizenz
 MIT – siehe [LICENSE](LICENSE).
+
+## Umstieg von „Stromnetz“ (bis 0.3.0b12)
+Bis 0.3.0b12 hieß die Integration „Stromnetz“ (Domain `stromnetz`). HACS installiert den neuen Ordner erst, wenn der alte Eintrag gelöscht ist; damit dabei nichts verloren geht:
+1. Backup anlegen.
+2. In HACS bei PowerTree „Erneut herunterladen“ und als Version den Branch `stromnetz-uebergang` wählen, HA neu starten. Dieser Stand behält beim Löschen das Netz.
+3. Einstellungen → Geräte & Dienste → PowerTree (alter Eintrag) → Löschen. HA hebt Geräte und Sensoren 30 Tage lang zur Wiederherstellung auf.
+4. In HACS PowerTree entfernen und die neueste Version installieren (Ordner `custom_components/powertree`), HA neu starten.
+5. Integration hinzufügen → PowerTree. PowerTree übernimmt Netz und Einstellungen und HA stellt Geräte und Sensoren mit gleicher ID, entity_id, Namen, Bereich und Labels wieder her (Verlauf und Statistik bleiben). Nur `sensor.stromnetz_…` wird zu `sensor.powertree_…`, die Statistik zieht HA mit.
+6. Automationen auf das Ereignis `powertree_alarm` (statt `stromnetz_alarm`) umstellen. Die Karte `custom:stromnetz-card` funktioniert weiter, neu heißt sie `custom:powertree-card`. Das Panel liegt unter `/powertree`.

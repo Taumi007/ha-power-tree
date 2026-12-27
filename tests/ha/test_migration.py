@@ -54,3 +54,59 @@ async def test_migration(hass: HomeAssistant, hass_storage) -> None:
     dev = dev_reg.async_get(main.id)
     assert dev and dev.identifiers == {("powertree", new.entry_id)} and dev.config_entries == {new.entry_id}
     assert ent_reg.async_get("sensor.powertree_zaehlerpruefung").device_id == main.id
+
+
+async def test_uebernahme_nach_loeschen(hass: HomeAssistant, hass_storage) -> None:
+    """Weg über HACS: alter Eintrag gelöscht (Übergangsstand behält den Speicher), dann PowerTree hinzugefügt."""
+    hass.states.async_set("sensor.f1", "100")
+    hass.states.async_set("sensor.dose", "50")
+    old = MockConfigEntry(domain="stromnetz", title="PowerTree")
+    old.add_to_hass(hass)
+    old_data = {**DATA, "settings": {**DATA["settings"], "prefix": "stromnetz_", "name_prefix": "Stromnetz "},
+                "_entry_id": old.entry_id}
+    hass_storage["stromnetz"] = {"version": 1, "key": "stromnetz", "data": old_data}
+
+    dev_reg, ent_reg = dr.async_get(hass), er.async_get(hass)
+    main = dev_reg.async_get_or_create(config_entry_id=old.entry_id, identifiers={("stromnetz", old.entry_id)},
+                                       name="PowerTree")
+    dev_reg.async_update_device(main.id, name_by_user="Mein Stromnetz")
+    health = ent_reg.async_get_or_create("sensor", "stromnetz", "zaehlerpruefung", config_entry=old,
+                                         device_id=main.id, suggested_object_id="stromnetz_zaehlerpruefung")
+    phase = ent_reg.async_get_or_create("sensor", "stromnetz", "phase_a_leistung", config_entry=old,
+                                        suggested_object_id="stromnetz_phase_a_leistung")
+    haus = ent_reg.async_get_or_create("sensor", "stromnetz", "haus_leistung", config_entry=old,
+                                       suggested_object_id="haus_leistung")
+    ent_reg.async_update_entity(haus.entity_id, new_entity_id="sensor.haus_gesamt", name="Haus gesamt",
+                                labels={"strom"})
+
+    await hass.config_entries.async_remove(old.entry_id)
+    await hass.async_block_till_done()
+    assert not ent_reg.async_get("sensor.haus_gesamt") and not dev_reg.async_get(main.id)
+
+    hass.config.components.update({"frontend", "panel_custom"})
+    with patch("custom_components.powertree._register_panel"):
+        res = await hass.config_entries.flow.async_init("powertree", context={"source": config_entries.SOURCE_USER})
+        assert res["type"] is FlowResultType.FORM and res["step_id"] == "user"
+        res = await hass.config_entries.flow.async_configure(res["flow_id"], {})
+        assert res["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+    new = hass.config_entries.async_entries("powertree")[0]
+
+    stored = hass_storage["powertree"]["data"]
+    assert stored["settings"]["prefix"] == "powertree_" and "_entry_id" not in stored
+    assert [n["id"] for n in stored["nodes"]] == ["f1", "dose"]
+    assert "stromnetz" not in hass_storage
+
+    # wiederhergestellt: gleiche Registry-ID, eigene entity_id, Name und Labels
+    h = ent_reg.async_get("sensor.haus_gesamt")
+    assert h and h.id == haus.id and h.platform == "powertree" and h.name == "Haus gesamt" and h.labels == {"strom"}
+    assert hass.states.get("sensor.haus_gesamt") is not None
+    z = ent_reg.async_get("sensor.powertree_zaehlerpruefung")
+    assert z and z.id == health.id and hass.states.get(z.entity_id).state == "0"
+    p = ent_reg.async_get("sensor.powertree_phase_a_leistung")
+    assert p and p.id == phase.id
+    assert not ent_reg.async_get("sensor.haus_leistung")
+    assert not [x for x in ent_reg.entities.values() if x.entity_id.endswith("_2")]
+    dev = dev_reg.async_get(main.id)
+    assert dev and dev.identifiers == {("powertree", new.entry_id)} and dev.name_by_user == "Mein Stromnetz"
+    assert z.device_id == main.id
