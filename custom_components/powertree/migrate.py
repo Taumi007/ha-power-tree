@@ -18,6 +18,7 @@ noch einen stromnetz-Eintrag gibt:
 from __future__ import annotations
 
 import logging
+import re
 
 import attr
 
@@ -33,6 +34,7 @@ _LOGGER = logging.getLogger(__name__)
 
 OLD = "stromnetz"
 MIGRATE_KEY = "migrate_from"
+_ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
 OLD_ENTRY_KEY = "_entry_id"  # vom Übergangsstand beim Löschen in den alten Speicher geschrieben
 
 
@@ -67,11 +69,19 @@ async def async_adopt(hass: HomeAssistant, entry: ConfigEntry) -> None:
             ent_reg.deleted_entities[new_key] = attr.evolve(
                 old, platform=DOMAIN, config_entry_id=entry.entry_id, orphaned_timestamp=None)
             entities += 1
+    def ours(ident) -> bool:
+        # andere Integrationen hinterlassen auch kaputte Kennungen (nicht zwei Teile)
+        return isinstance(ident, (tuple, list)) and len(ident) == 2 and ident[0] == OLD
+
+    def main_id(i: str) -> bool:
+        # das Hauptgerät heißt nach der alten Eintrags-ID (ULID); fehlt die gemerkte ID, an der Form erkennen
+        return i == old_id if old_id else bool(_ULID.fullmatch(str(i)))
+
     for old in list(dev_reg.deleted_devices.values()):
-        if not any(d == OLD for d, _ in old.identifiers):
+        if not any(ours(x) for x in old.identifiers):
             continue
-        ids = {(DOMAIN, entry.entry_id if i == old_id else i) if d == OLD else (d, i)
-               for d, i in old.identifiers}
+        ids = {(DOMAIN, entry.entry_id if main_id(x[1]) else x[1]) if ours(x) else x
+               for x in old.identifiers}
         dev_reg.deleted_devices[old.id] = attr.evolve(
             old, identifiers=ids, config_entries={entry.entry_id},
             config_entries_subentries={entry.entry_id: {None}}, orphaned_timestamp=None)

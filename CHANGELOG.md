@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0b15 (Beta)
+- Umstieg: gelöschte Geräte anderer Integrationen mit fehlerhafter Kennung brachen die Übernahme ab; das Hauptgerät wird auch ohne gemerkte Eintrags-ID erkannt.
+
 ## 0.3.0b14 (Beta)
 - **Umstieg über HACS:** HACS verlangt beim Domainwechsel, den alten Eintrag zu löschen. Mit dem Übergangsstand (Branch `stromnetz-uebergang`) bleibt dabei das Netz erhalten; PowerTree übernimmt es beim Hinzufügen und lässt HA die gelöschten Geräte und Sensoren mit gleicher ID, entity_id, Namen, Bereich und Labels wiederherstellen. Ablauf siehe README »Umstieg«.
 

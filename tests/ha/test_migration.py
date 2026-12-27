@@ -1,6 +1,9 @@
 """Übernahme einer Installation aus der Zeit als »Stromnetz« (Domain stromnetz)."""
 from unittest.mock import patch
 
+import attr
+import pytest
+
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -56,14 +59,15 @@ async def test_migration(hass: HomeAssistant, hass_storage) -> None:
     assert ent_reg.async_get("sensor.powertree_zaehlerpruefung").device_id == main.id
 
 
-async def test_uebernahme_nach_loeschen(hass: HomeAssistant, hass_storage) -> None:
+@pytest.mark.parametrize("remembered", [True, False])
+async def test_uebernahme_nach_loeschen(hass: HomeAssistant, hass_storage, remembered) -> None:
     """Weg über HACS: alter Eintrag gelöscht (Übergangsstand behält den Speicher), dann PowerTree hinzugefügt."""
     hass.states.async_set("sensor.f1", "100")
     hass.states.async_set("sensor.dose", "50")
     old = MockConfigEntry(domain="stromnetz", title="PowerTree")
     old.add_to_hass(hass)
     old_data = {**DATA, "settings": {**DATA["settings"], "prefix": "stromnetz_", "name_prefix": "Stromnetz "},
-                "_entry_id": old.entry_id}
+                **({"_entry_id": old.entry_id} if remembered else {})}
     hass_storage["stromnetz"] = {"version": 1, "key": "stromnetz", "data": old_data}
 
     dev_reg, ent_reg = dr.async_get(hass), er.async_get(hass)
@@ -78,6 +82,13 @@ async def test_uebernahme_nach_loeschen(hass: HomeAssistant, hass_storage) -> No
                                        suggested_object_id="haus_leistung")
     ent_reg.async_update_entity(haus.entity_id, new_entity_id="sensor.haus_gesamt", name="Haus gesamt",
                                 labels={"strom"})
+
+    # fremdes gelöschtes Gerät mit kaputter Kennung (kommt in echten Installationen vor)
+    other = MockConfigEntry(domain="other")
+    other.add_to_hass(hass)
+    odd = dev_reg.async_get_or_create(config_entry_id=other.entry_id, identifiers={("other", "x")})
+    dev_reg.async_remove_device(odd.id)
+    dev_reg.deleted_devices[odd.id] = attr.evolve(dev_reg.deleted_devices[odd.id], identifiers={("kaputt",)})
 
     await hass.config_entries.async_remove(old.entry_id)
     await hass.async_block_till_done()
