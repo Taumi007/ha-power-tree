@@ -1,5 +1,10 @@
 # Changelog
 
+## Unveröffentlicht
+- Übernahme aus »Stromnetz«: gelöschte Registry-Einträge werden nur noch angefasst, solange eine Übernahme offen ist (vorher bei jedem Start; der Zugriff auf gelöschte Geräte entfällt in HA 2027.9). Scheitert sie, wird sie beim nächsten Start wiederholt.
+- Einrichtungsdialog nennt die Übernahme eines vorhandenen Stromnetz-Netzes statt »leeres Netz«.
+- Tests für WebSocket-Befehle (Rechte, Fehlerfälle, Speichern mit/ohne Neuladen, YAML-Export), `normalize` und die Shelly-Kanal-Erkennung.
+
 ## 0.3.0
 Erste stabile Version unter dem Namen PowerTree (Domain `powertree`). Enthält alles aus den Betas 0.3.0b1–b16: Eigenverbrauch der Shelly-Geräte, Zählerprüfung, Erkennung ausgelöster Sicherungen, Tab Analyse mit Stromlauf-Sankey, Verlauf in der Flussansicht, Lovelace-Karte `custom:powertree-card` und die Übernahme einer Stromnetz-Installation (siehe README »Umstieg«).
 

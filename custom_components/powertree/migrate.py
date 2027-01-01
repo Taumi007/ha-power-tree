@@ -35,6 +35,7 @@ _LOGGER = logging.getLogger(__name__)
 OLD = "stromnetz"
 MIGRATE_KEY = "migrate_from"
 _ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
+ADOPT_KEY = "adopt_pending"  # offene Übernahme gelöschter Registry-Einträge
 OLD_ENTRY_KEY = "_entry_id"  # vom Übergangsstand beim Löschen in den alten Speicher geschrieben
 
 
@@ -47,21 +48,36 @@ def _new_prefixes(data: dict) -> None:
 
 
 async def async_adopt(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Weg A: Speicher und gelöschte Registry-Einträge der alten Installation übernehmen."""
-    new_store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
-    old_id = None
-    if await new_store.async_load() is None and not hass.config_entries.async_entries(OLD):
+    """Weg A: Speicher und gelöschte Registry-Einträge der alten Installation übernehmen.
+
+    Greift nur auf HA-Interna (gelöschte Registry-Einträge) zu, solange eine Übernahme offen ist:
+    nach dem Kopieren des alten Speichers steht sie in ``entry.data[ADOPT_KEY]`` (mit der alten
+    Eintrags-ID) und wird bis zum Erfolg bei jedem Start wiederholt.
+    """
+    pending = entry.data.get(ADOPT_KEY)
+    if pending is None:
+        if hass.config_entries.async_entries(OLD):
+            return
+        new_store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        if await new_store.async_load() is not None:
+            return
         old_store: Store = Store(hass, STORAGE_VERSION, OLD)
-        if (data := await old_store.async_load()) is not None:
-            old_id = data.pop(OLD_ENTRY_KEY, None)
-            _new_prefixes(data)
-            await new_store.async_save(data)
-            await old_store.async_remove()
-            _LOGGER.warning("PowerTree: Netz aus der Stromnetz-Installation übernommen")
+        if (data := await old_store.async_load()) is None:
+            return
+        pending = {"old_id": data.pop(OLD_ENTRY_KEY, None)}
+        _new_prefixes(data)
+        await new_store.async_save(data)
+        hass.config_entries.async_update_entry(entry, data={**entry.data, ADOPT_KEY: pending})
+        await old_store.async_remove()
+        _LOGGER.warning("PowerTree: Netz aus der Stromnetz-Installation übernommen")
     try:
-        _adopt_registry(hass, entry, old_id)
+        _adopt_registry(hass, entry, pending.get("old_id"))
     except Exception:  # noqa: BLE001 – interne HA-Strukturen; PowerTree soll trotzdem starten
-        _LOGGER.exception("PowerTree: gelöschte Stromnetz-Einträge konnten nicht übernommen werden")
+        _LOGGER.exception("PowerTree: gelöschte Stromnetz-Einträge konnten nicht übernommen werden "
+                          "(neuer Versuch beim nächsten Start)")
+        return
+    hass.config_entries.async_update_entry(
+        entry, data={k: v for k, v in entry.data.items() if k != ADOPT_KEY})
 
 
 def _owner(old, entry_id: str) -> dict:

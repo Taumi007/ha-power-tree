@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up PowerTree",
-        "description": "Creates an empty grid. Add cabinets, breakers and meters afterwards in the PowerTree panel."
+        "description": "Creates the grid. An existing grid from the former »Stromnetz« integration is taken over, otherwise you start empty. Add cabinets, breakers and meters afterwards in the PowerTree panel."
       },
       "migrate": {
         "title": "Set up PowerTree",

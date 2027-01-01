@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "PowerTree einrichten",
-        "description": "Legt ein leeres Netz an. Kästen, Sicherungen und Zähler pflegst du danach im Panel »PowerTree«."
+        "description": "Legt das Netz an. Ein vorhandenes Netz aus der früheren Integration »Stromnetz« wird dabei übernommen, sonst startest du leer. Kästen, Sicherungen und Zähler pflegst du danach im Panel »PowerTree«."
       },
       "migrate": {
         "title": "PowerTree einrichten",

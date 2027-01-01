@@ -24,8 +24,9 @@ DATA = {
 }
 
 
-async def _setup(hass: HomeAssistant, hass_storage):
-    hass_storage["powertree"] = {"version": 1, "key": "powertree", "data": DATA}
+async def _setup(hass: HomeAssistant, hass_storage, data: dict | None = None):
+    data = DATA if data is None else data
+    hass_storage["powertree"] = {"version": 1, "key": "powertree", "data": data}
     hass.states.async_set("sensor.f1", "100")
     hass.states.async_set("sensor.dose", "50")
     entry = MockConfigEntry(domain="powertree", title="PowerTree")
@@ -137,14 +138,9 @@ async def test_zaehlerpruefung(hass: HomeAssistant, hass_storage) -> None:
     """Zähler offline oder 0 W bei messenden Kindern → Sensor Zählerprüfung, Ereignis, Benachrichtigung."""
     import copy
 
-    global DATA
-    saved = DATA
-    DATA = copy.deepcopy(saved)
-    DATA["settings"]["alerts"]["health_delay"] = 0
-    try:
-        await _setup(hass, hass_storage)
-    finally:
-        DATA = saved
+    data = copy.deepcopy(DATA)
+    data["settings"]["alerts"]["health_delay"] = 0
+    await _setup(hass, hass_storage, data)
     events = async_capture_events(hass, "powertree_alarm")
     health = hass.states.get("sensor.powertree_zaehlerpruefung")
     assert health.state == "0" and health.attributes["geprueft"] == 2
@@ -176,16 +172,11 @@ async def test_sicherung_ausgeloest(hass: HomeAssistant, hass_storage) -> None:
     """Alle Geräte hinter F1 offline → eine Meldung »ausgelöst«, die Zähler darunter nicht einzeln."""
     import copy
 
-    global DATA
-    saved = DATA
-    DATA = copy.deepcopy(saved)
-    DATA["settings"]["alerts"]["health_delay"] = 0
-    DATA["nodes"].append({"id": "lampe", "parent": "f1", "kind": "appliance", "switch": "switch.lampe"})
+    data = copy.deepcopy(DATA)
+    data["settings"]["alerts"]["health_delay"] = 0
+    data["nodes"].append({"id": "lampe", "parent": "f1", "kind": "appliance", "switch": "switch.lampe"})
     hass.states.async_set("switch.lampe", "on")
-    try:
-        await _setup(hass, hass_storage)
-    finally:
-        DATA = saved
+    await _setup(hass, hass_storage, data)
     events = async_capture_events(hass, "powertree_alarm")
     assert hass.states.get("sensor.powertree_zaehlerpruefung").attributes["sicherungen"] == 1
 
@@ -210,14 +201,9 @@ async def test_wartezeit(hass: HomeAssistant, hass_storage) -> None:
     from homeassistant.util import dt as dt_util
     from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-    global DATA
-    saved = DATA
-    DATA = copy.deepcopy(saved)
-    DATA["settings"]["alerts"] |= {"health_delay": 1, "delay": 60}
-    try:
-        await _setup(hass, hass_storage)
-    finally:
-        DATA = saved
+    data = copy.deepcopy(DATA)
+    data["settings"]["alerts"] |= {"health_delay": 1, "delay": 60}
+    await _setup(hass, hass_storage, data)
     events = async_capture_events(hass, "powertree_alarm")
 
     hass.states.async_set("sensor.f1", "0")

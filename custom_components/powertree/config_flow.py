@@ -1,4 +1,4 @@
-"""Einrichtung: legt ein leeres Netz an, bearbeitet wird im Panel."""
+"""Einrichtung: legt das Netz an (übernimmt ggf. das alte »Stromnetz«), bearbeitet wird im Panel."""
 
 from __future__ import annotations
 

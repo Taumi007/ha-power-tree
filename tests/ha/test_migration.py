@@ -121,3 +121,49 @@ async def test_uebernahme_nach_loeschen(hass: HomeAssistant, hass_storage, remem
     dev = dev_reg.async_get(main.id)
     assert dev and dev.identifiers == {("powertree", new.entry_id)} and dev.name_by_user == "Mein Stromnetz"
     assert z.device_id == main.id
+
+
+async def _neu_einrichten(hass: HomeAssistant):
+    hass.config.components.update({"frontend", "panel_custom"})
+    with patch("custom_components.powertree._register_panel"):
+        res = await hass.config_entries.flow.async_init("powertree", context={"source": config_entries.SOURCE_USER})
+        res = await hass.config_entries.flow.async_configure(res["flow_id"], {})
+        assert res["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+    return hass.config_entries.async_entries("powertree")[0]
+
+
+async def test_ohne_altbestand_kein_registry_zugriff(hass: HomeAssistant, hass_storage) -> None:
+    """Ohne Reste einer Stromnetz-Installation werden HA-Interna (deleted_devices, ab 2027.9 entfernt) nie angefasst."""
+    with patch("custom_components.powertree.migrate._adopt_registry") as adopt:
+        entry = await _neu_einrichten(hass)
+        with patch("custom_components.powertree._register_panel"):
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+    adopt.assert_not_called()
+    assert "adopt_pending" not in entry.data
+
+
+async def test_uebernahme_wird_wiederholt(hass: HomeAssistant, hass_storage) -> None:
+    """Scheitert die Registry-Übernahme, bleibt sie mit der alten Eintrags-ID offen und läuft beim nächsten Start erneut."""
+    old_data = {**DATA, "settings": {**DATA["settings"], "prefix": "stromnetz_", "name_prefix": "Stromnetz "},
+                "_entry_id": "ALT"}
+    hass_storage["stromnetz"] = {"version": 1, "key": "stromnetz", "data": old_data}
+    calls = []
+
+    def adopt(_hass, _entry, old_id):
+        calls.append(old_id)
+        if len(calls) == 1:
+            raise TypeError("interne Struktur geändert")
+
+    with patch("custom_components.powertree.migrate._adopt_registry", side_effect=adopt):
+        entry = await _neu_einrichten(hass)
+        assert entry.data["adopt_pending"] == {"old_id": "ALT"}
+        assert "stromnetz" not in hass_storage  # alter Speicher ist trotzdem übernommen
+        with patch("custom_components.powertree._register_panel"):
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+            assert "adopt_pending" not in entry.data
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+    assert calls == ["ALT", "ALT"]
