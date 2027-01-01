@@ -1,6 +1,6 @@
 # Changelog
 
-## Unveröffentlicht
+## 0.3.1b1 (Beta)
 - Übernahme aus »Stromnetz«: gelöschte Registry-Einträge werden nur noch angefasst, solange eine Übernahme offen ist (vorher bei jedem Start; der Zugriff auf gelöschte Geräte entfällt in HA 2027.9). Scheitert sie, wird sie beim nächsten Start wiederholt.
 - Einrichtungsdialog nennt die Übernahme eines vorhandenen Stromnetz-Netzes statt »leeres Netz«.
 - Tests für WebSocket-Befehle (Rechte, Fehlerfälle, Speichern mit/ohne Neuladen, YAML-Export), `normalize` und die Shelly-Kanal-Erkennung.
